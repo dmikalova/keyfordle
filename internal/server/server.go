@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dmikalova/project-standards/web/compress"
+
 	"github.com/dmikalova/keyfordle/internal/cards"
 	"github.com/dmikalova/keyfordle/internal/feedback"
 	"github.com/dmikalova/keyfordle/internal/store"
@@ -113,7 +115,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("/", s.handlePage)
 
-	return limit(http.NewCrossOriginProtection().Handler(mux))
+	return limit(compress.Wrap(http.NewCrossOriginProtection().Handler(mux), compress.Default))
 }
 
 // handlePage serves the page for GET and HEAD. It is registered without a

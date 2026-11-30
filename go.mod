@@ -6,13 +6,14 @@ toolchain go1.27.4
 
 require (
 	github.com/dmikalova/keyforge-data v1.20.4
-	github.com/dmikalova/project-standards v1.38.0
+	github.com/dmikalova/project-standards v1.39.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/magefile/mage v1.17.2
 )
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
+	github.com/andybalholm/brotli v1.2.4 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
