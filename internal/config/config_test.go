@@ -32,14 +32,17 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	if cfg.DatabaseURL != "postgres://x" || cfg.Port != "8080" {
+	if cfg.DatabaseURL != "postgres://x" || cfg.Port != "8080" || cfg.DiscordWebhook != "" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 
 	t.Setenv("PORT", "9000")
 
-	cfg, err = config.Load(write(t, `{"DATABASE_URL_TRANSACTION": "postgres://x"}`))
-	if err != nil || cfg.Port != "9000" {
+	cfg, err = config.Load(write(
+		t,
+		`{"DATABASE_URL_TRANSACTION": "postgres://x", "DISCORD_WEBHOOK": " https://discord/x "}`,
+	))
+	if err != nil || cfg.Port != "9000" || cfg.DiscordWebhook != "https://discord/x" {
 		t.Fatalf("cfg = %+v, err %v", cfg, err)
 	}
 }

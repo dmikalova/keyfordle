@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyfordle/internal/feedback"
 	"github.com/dmikalova/keyfordle/internal/server"
 	"github.com/dmikalova/keyfordle/internal/store"
 )
@@ -134,6 +135,13 @@ var noon = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 func newServer(t *testing.T, st *fakeStore) http.Handler {
 	t.Helper()
 
+	return newServerWith(t, st, nil)
+}
+
+// newServerWith is newServer with a feedback handler. Nil turns the form off.
+func newServerWith(t *testing.T, st *fakeStore, fb *feedback.Handler) http.Handler {
+	t.Helper()
+
 	power := "3"
 	zero := "0"
 
@@ -165,11 +173,12 @@ func newServer(t *testing.T, st *fakeStore) http.Handler {
 	)
 
 	return server.New(server.Options{
-		Pool:   pool,
-		Store:  st,
-		Site:   site,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now:    func() time.Time { return noon },
+		Pool:     pool,
+		Store:    st,
+		Site:     site,
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now:      func() time.Time { return noon },
+		Feedback: fb,
 	}).Handler()
 }
 
@@ -449,6 +458,62 @@ func TestRoutes(t *testing.T) {
 
 	if rec.Code != http.StatusOK || rec.Body.String() != "page" {
 		t.Errorf("/anything = %d %q, want the page", rec.Code, rec.Body.String())
+	}
+}
+
+// TestFeedback pins the feedback routes: the page asks whether the form is on,
+// and the POST goes to Discord only with a webhook and from the same origin.
+func TestFeedback(t *testing.T) {
+	var posts int
+
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		posts++
+
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer discord.Close()
+
+	send := func(origin string) *http.Request {
+		r := httptest.NewRequest(
+			http.MethodPost,
+			"/api/feedback",
+			strings.NewReader(`{"message":"hi","date":"2026-11-24"}`),
+		)
+		r.Header.Set("Content-Type", "application/json")
+
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+
+		return r
+	}
+	status := func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/feedback", nil) }
+
+	off := newServer(t, newFakeStore())
+
+	code, body, _ := do(t, off, status())
+	if code != http.StatusOK || body["enabled"] != false {
+		t.Errorf("status without a webhook = %d %v", code, body)
+	}
+
+	code, body, _ = do(t, off, send(""))
+	if code != http.StatusServiceUnavailable || body["error"] == nil {
+		t.Errorf("POST without a webhook = %d %v, want a JSON 503", code, body)
+	}
+
+	on := newServerWith(t, newFakeStore(), feedback.New(discord.URL, nil))
+
+	code, body, _ = do(t, on, status())
+	if code != http.StatusOK || body["enabled"] != true {
+		t.Errorf("status with a webhook = %d %v", code, body)
+	}
+
+	if code, _, _ = do(t, on, send("https://evil.example")); code != http.StatusForbidden {
+		t.Errorf("cross-origin POST = %d, want 403", code)
+	}
+
+	if code, _, _ = do(t, on, send("")); code != http.StatusNoContent || posts != 1 {
+		t.Errorf("POST = %d with %d posts, want 204 and 1 post", code, posts)
 	}
 }
 

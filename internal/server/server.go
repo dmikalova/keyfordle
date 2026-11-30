@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyfordle/internal/feedback"
 	"github.com/dmikalova/keyfordle/internal/store"
 )
 
@@ -53,6 +54,9 @@ type Server struct {
 	site  http.Handler
 	log   *slog.Logger
 	now   func() time.Time
+	// feedback posts the feedback form to Discord. It is never nil; a handler
+	// without a webhook is the turned-off form.
+	feedback *feedback.Handler
 }
 
 // Options configures a Server.
@@ -63,6 +67,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock. It defaults to time.Now; tests set it.
 	Now func() time.Time
+	// Feedback posts the feedback form. Nil turns the form off.
+	Feedback *feedback.Handler
 }
 
 // New returns a Server.
@@ -72,7 +78,19 @@ func New(o Options) *Server {
 		now = time.Now
 	}
 
-	return &Server{pool: o.Pool, store: o.Store, site: o.Site, log: o.Logger, now: now}
+	fb := o.Feedback
+	if fb == nil {
+		fb = feedback.New("", o.Logger)
+	}
+
+	return &Server{
+		pool:     o.Pool,
+		store:    o.Store,
+		site:     o.Site,
+		log:      o.Logger,
+		now:      now,
+		feedback: fb,
+	}
 }
 
 // Handler returns the routed handler. Cross-origin protection rejects a POST
@@ -88,6 +106,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/decks/public/record_keyfordle_completion/{$}", s.handleCompletion)
 	mux.HandleFunc("GET /api/decks/public/keyfordle_stats/{$}", s.handleStats)
 	mux.HandleFunc("GET /api/decks/public/keyfordle_days/{$}", s.handlePopularDays)
+	mux.HandleFunc("GET /api/feedback", s.handleFeedbackStatus)
+	mux.Handle("POST /api/feedback", s.feedback)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "Not found")
 	})
@@ -114,6 +134,11 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, "ok\n")
+}
+
+// handleFeedbackStatus tells the page whether to show the feedback button.
+func (s *Server) handleFeedbackStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": s.feedback.Enabled()})
 }
 
 // FirstDay is KeyForge's release, the earliest day a player can pick.

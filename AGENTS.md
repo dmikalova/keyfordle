@@ -11,17 +11,18 @@ Run both gates before calling work done:
 
 ## Package layout
 
-| Path               | Role                                                   |
-| ------------------ | ------------------------------------------------------ |
-| `cmd/keyfordle`    | The Cloud Run entrypoint: load, connect, serve         |
-| `internal/cards`   | The embedded card pool: lookup, search, the daily pick |
-| `internal/catalog` | Building the pool from keyforge-data (`mage cards`)    |
-| `internal/config`  | Reading `/secrets/config.json` and validating it       |
-| `internal/server`  | The API routes and the cross-origin check              |
-| `internal/site`    | Serving the built page with its cache headers          |
-| `internal/store`   | The Postgres queries                                   |
-| `web/`             | The React page lifted from KFStats                     |
-| `db/schema.hcl`    | The Atlas schema that CI applies to Supabase           |
+| Path                | Role                                                   |
+| ------------------- | ------------------------------------------------------ |
+| `cmd/keyfordle`     | The Cloud Run entrypoint: load, connect, serve         |
+| `internal/cards`    | The embedded card pool: lookup, search, the daily pick |
+| `internal/catalog`  | Building the pool from keyforge-data (`mage cards`)    |
+| `internal/config`   | Reading `/secrets/config.json` and validating it       |
+| `internal/feedback` | Posting the feedback form to the Discord webhook       |
+| `internal/server`   | The API routes and the cross-origin check              |
+| `internal/site`     | Serving the built page with its cache headers          |
+| `internal/store`    | The Postgres queries                                   |
+| `web/`              | The React page lifted from KFStats                     |
+| `db/schema.hcl`     | The Atlas schema that CI applies to Supabase           |
 
 ## Rules
 

@@ -21,12 +21,16 @@ const DefaultSecretsPath = "/secrets/config.json"
 type Config struct {
 	DatabaseURL string
 	Port        string
+	// DiscordWebhook is the webhook of the Discord feedback channel. It is
+	// optional: without it, the feedback form is off.
+	DiscordWebhook string
 }
 
 // secrets mirrors the JSON written by the cloud-run-app module's secrets map.
 // DATABASE_URL_SESSION is also in there; CI uses it to apply db/schema.hcl.
 type secrets struct {
 	DatabaseURLTransaction string `json:"DATABASE_URL_TRANSACTION"`
+	DiscordWebhook         string `json:"DISCORD_WEBHOOK"`
 }
 
 // Load reads the mounted secret and the environment, then validates both.
@@ -52,8 +56,9 @@ func Load(path string) (Config, error) {
 	}
 
 	cfg := Config{
-		DatabaseURL: s.DatabaseURLTransaction,
-		Port:        os.Getenv("PORT"),
+		DatabaseURL:    s.DatabaseURLTransaction,
+		Port:           os.Getenv("PORT"),
+		DiscordWebhook: strings.TrimSpace(s.DiscordWebhook),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"

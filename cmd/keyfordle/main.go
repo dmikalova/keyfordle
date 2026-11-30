@@ -18,6 +18,7 @@ import (
 
 	"github.com/dmikalova/keyfordle/internal/cards"
 	"github.com/dmikalova/keyfordle/internal/config"
+	"github.com/dmikalova/keyfordle/internal/feedback"
 	"github.com/dmikalova/keyfordle/internal/server"
 	"github.com/dmikalova/keyfordle/internal/site"
 	"github.com/dmikalova/keyfordle/internal/store"
@@ -76,6 +77,9 @@ func run() error {
 			Store:  db,
 			Site:   site.Handler(),
 			Logger: log,
+			// The feedback form posts to DISCORD_WEBHOOK. Without it, as in
+			// local work, the form is off.
+			Feedback: feedback.New(cfg.DiscordWebhook, log),
 		}).Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
