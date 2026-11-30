@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /robots.txt", handleRobots)
 	mux.HandleFunc("GET /api/decks/public/daily_card/{$}", s.handleDailyCard)
 	mux.HandleFunc("GET /api/decks/public/card_search/{$}", s.handleCardSearch)
 	mux.HandleFunc("POST /api/decks/public/record_keyfordle_completion/{$}", s.handleCompletion)
