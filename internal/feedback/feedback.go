@@ -1,5 +1,5 @@
 // Package feedback sends the feedback of the page's feedback form to the
-// maintenance Discord channel. It is a copy of gallery.keyforge.cards'
+// maintenance Discord channel. It is a copy of keyforge-gallery's
 // internal/feedback, with JSON errors as the rest of the API, and the day
 // that the player looks at.
 //
