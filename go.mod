@@ -6,7 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/dmikalova/keyforge-data v1.20.4
-	github.com/dmikalova/project-standards v1.37.0
+	github.com/dmikalova/project-standards v1.38.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/magefile/mage v1.17.2
 )
@@ -24,4 +24,5 @@ require (
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/time v0.16.0 // indirect
 )

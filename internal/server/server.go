@@ -113,7 +113,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("/", s.handlePage)
 
-	return http.NewCrossOriginProtection().Handler(mux)
+	return limit(http.NewCrossOriginProtection().Handler(mux))
 }
 
 // handlePage serves the page for GET and HEAD. It is registered without a
