@@ -8,8 +8,8 @@ github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dmikalova/keyforge-data v1.20.4 h1:5jzIlL3C0taf5HGisR2yCVYsAYcOkcbbUjibpKSFgfY=
 github.com/dmikalova/keyforge-data v1.20.4/go.mod h1:TME8OeD0HtlEx5CK6IfjDW4dIHcOWc2C0eDxj1QwhNM=
-github.com/dmikalova/project-standards v1.39.0 h1:DMFyrn4NgZ781bT60NlB3KlqknN7IadN3dN4a3x45O8=
-github.com/dmikalova/project-standards v1.39.0/go.mod h1:xbTAyQG+X2mA6Nkv32D6lNDy0Fb7QYYfzqyJZPNYa9I=
+github.com/dmikalova/project-standards v1.39.1 h1:GhgDO2+48uE1tx6fsyRdcOKlhRuf5ZLLAK3ekSiZrYA=
+github.com/dmikalova/project-standards v1.39.1/go.mod h1:xbTAyQG+X2mA6Nkv32D6lNDy0Fb7QYYfzqyJZPNYa9I=
 github.com/go-toolsmith/astcopy v1.0.2 h1:YnWf5Rnh1hUudj11kei53kI57quN/VH6Hp1n+erozn0=
 github.com/go-toolsmith/astcopy v1.0.2/go.mod h1:4TcEdbElGc9twQEYpVo/aieIXfHhiuLh4aLAck6dO7Y=
 github.com/go-toolsmith/astequal v1.0.0/go.mod h1:H+xSiq0+LtiDC11+h1G32h7Of5O3CYFJ99GVbS5lDKY=
