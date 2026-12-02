@@ -1,0 +1,352 @@
+package web
+
+import (
+	"strconv"
+
+	"github.com/dmikalova/keyfordle/internal/game"
+)
+
+// GamePage is the game of one day.
+templ GamePage(v PageView) {
+	@page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Base, v.PageURL()) {
+		<body>
+			@header(v.Feedback)
+			<main
+				id="play"
+				data-today={ v.Today.Format(game.DateLayout) }
+				data-signals={ stateExpr(v) }
+				data-effect="keyfordle.save($date, $_save, $recorded)"
+				data-init="$guesses.length > 0 && @post('/guess')"
+			>
+				<div class="intro">
+					<h1 class="heading">KeyFordle</h1>
+					<p>Guess the KeyForge card of the day! You have { strconv.Itoa(game.MaxGuesses) } tries.</p>
+				</div>
+				@dayNav(v)
+				<p class="day-line">{ v.DayLine() }</p>
+				if len(v.Popular) > 0 {
+					<p class="popular">
+						<span>Most played:</span>
+						for _, d := range v.Popular {
+							<a class={ "chip", templ.KV("current", d.Current) } href={ templ.SafeURL(d.URL) }>{ d.Label } · { strconv.Itoa(d.Plays) }</a>
+						}
+					</p>
+				}
+				@Stats(v.Stats)
+				@search()
+				@Game(v.Game)
+				@howToPlay()
+			</main>
+			<dialog id="mystats" class="zoom" aria-label="Your stats">
+				<div class="zoom-card stats-card">
+					<button type="button" class="zoom-close" aria-label="Close" data-close>
+						@closeIcon()
+					</button>
+					<div id="mystats-body"></div>
+				</div>
+			</dialog>
+			<dialog id="zoom" class="zoom card-zoom">
+				<img src="" alt=""/>
+			</dialog>
+			if v.Feedback {
+				@feedbackDialog(v.ID())
+			}
+			@footer()
+		</body>
+	}
+}
+
+templ dayNav(v PageView) {
+	<div class="daynav">
+		if v.Prev() != "" {
+			<a class="arrow" href={ templ.SafeURL(v.Prev()) } aria-label="Previous day">‹</a>
+		} else {
+			<span class="arrow disabled" aria-hidden="true">‹</span>
+		}
+		<div class="daypick" data-on:click__outside="$_cal = false" data-on:keydown__window="evt.key === 'Escape' && ($_cal = false)">
+			<button type="button" class="day-button" aria-haspopup="dialog" data-on:click="$_cal = !$_cal">
+				@calendarIcon()
+				<span>{ v.Label() }</span>
+			</button>
+			<div class="calendar-pop" role="dialog" aria-label="Pick a day" style="display: none" data-show="$_cal">
+				@Calendar(v.Cal)
+			</div>
+		</div>
+		if v.Next() != "" {
+			<a class="arrow" href={ templ.SafeURL(v.Next()) } aria-label="Next day">›</a>
+		} else {
+			<span class="arrow disabled" aria-hidden="true">›</span>
+		}
+		if !v.IsToday() {
+			<a class="button primary" href="/">Today</a>
+		}
+		<button type="button" id="random-day" title="Go to a random day you have not played" data-on:click="$played = keyfordle.played(); @post('/random')">
+			@shuffleIcon()
+			<span>Random day</span>
+		</button>
+		<button type="button" id="stats-open" data-on:click="$played = keyfordle.played(); @post('/stats')">
+			@chartIcon()
+			<span>Your stats</span>
+		</button>
+	</div>
+}
+
+// Calendar is one month of the day picker. The month buttons and pickers
+// fetch another month from the server, which patches this element.
+templ Calendar(c CalendarView) {
+	<div id="calendar" class="calendar">
+		<div class="cal-head">
+			<button type="button" class="cal-step" aria-label="Previous month" disabled?={ c.Prev == "" } data-on:click={ calendarGetExpr(c.Prev) }>‹</button>
+			<select id="cal-month" aria-label="Month" data-on:change={ calendarPickExpr(c.Selected) }>
+				for _, m := range Months {
+					<option value={ monthValue(m) } selected?={ m == c.Month }>{ m.String() }</option>
+				}
+			</select>
+			<select id="cal-year" aria-label="Year" data-on:change={ calendarPickExpr(c.Selected) }>
+				for _, y := range c.Years {
+					<option value={ strconv.Itoa(y) } selected?={ y == c.Year }>{ strconv.Itoa(y) }</option>
+				}
+			</select>
+			<button type="button" class="cal-step" aria-label="Next month" disabled?={ c.Next == "" } data-on:click={ calendarGetExpr(c.Next) }>›</button>
+		</div>
+		<div class="cal-grid">
+			for _, d := range []string{"S", "M", "T", "W", "T", "F", "S"} {
+				<span class="cal-label">{ d }</span>
+			}
+			for _, w := range c.Weeks {
+				for _, d := range w {
+					switch {
+						case d.Blank:
+							<span class="cal-day blank"></span>
+						case d.Disabled:
+							<span class="cal-day disabled">{ strconv.Itoa(d.Date.Day()) }</span>
+						default:
+							<a
+								class={ "cal-day", templ.KV("selected", d.Date.Equal(c.Selected)), templ.KV("today", d.Date.Equal(c.Today)) }
+								href={ templ.SafeURL(dayLink(d, c.Today)) }
+								data-class:won={ statusExpr(d.ID(), "won") }
+								data-class:lost={ statusExpr(d.ID(), "lost") }
+								data-class:playing={ statusExpr(d.ID(), "playing") }
+							>{ strconv.Itoa(d.Date.Day()) }</a>
+					}
+				}
+			}
+		</div>
+		<p class="cal-legend"><span class="swatch won"></span> found <span class="swatch lost"></span> missed <span class="swatch playing"></span> in progress</p>
+	</div>
+}
+
+// Stats are the totals of the day's finished games. They show once a game
+// is finished.
+templ Stats(s DayStats) {
+	<section id="day-stats" class="day-stats" hidden?={ s.GamesPlayed == 0 }>
+		<h2>{ s.Title() }</h2>
+		<dl>
+			<div><dd>{ strconv.Itoa(s.GamesPlayed) }</dd><dt>Games Played</dt></div>
+			<div><dd class="won">{ strconv.Itoa(s.Wins) }</dd><dt>Wins</dt></div>
+			<div><dd class="lost">{ strconv.Itoa(s.Losses) }</dd><dt>Losses</dt></div>
+			<div><dd class="rate">{ s.WinRate }</dd><dt>Win Rate</dt></div>
+			<div><dd class="avg">{ s.AvgGuesses }</dd><dt>Avg Guesses</dt></div>
+		</dl>
+	</section>
+}
+
+// search is the card search and the submit button. The search answers with
+// the result list.
+templ search() {
+	<div class="search" data-on:click__outside="$_open = false">
+		<div class="search-box">
+			@searchIcon()
+			<input
+				id="search"
+				type="text"
+				placeholder="Search for a card..."
+				autocomplete="off"
+				spellcheck="false"
+				aria-label="Search for a card"
+				data-bind:query
+				data-attr:disabled="$_finished"
+				data-on:input="$pick = ''; $_open = true"
+				data-on:input__debounce.300ms="@get('/search')"
+				data-on:keydown="evt.key === 'Escape' ? ($_open = false) : keyfordle.key(evt)"
+				data-indicator:_searching
+			/>
+			<span class="spinner" style="display: none" data-show="$_searching"></span>
+		</div>
+		@Results(nil)
+		<button type="button" id="submit" class="primary submit" data-indicator:_busy data-attr:disabled="$pick === '' || $_finished || $_busy" data-on:click="@post('/guess')">Submit Guess</button>
+	</div>
+}
+
+// Results is the search result list.
+templ Results(rs []ResultView) {
+	<div id="results" class="results" role="listbox" style="display: none" data-show="$_open && $pick === ''">
+		for i, r := range rs {
+			<button type="button" class={ "result", templ.KV("active", i == 0) } role="option" data-on:click={ pickExpr(r.Name) }>
+				<img class="card-img" src={ imageOr(r.Image) } alt="" loading="lazy" width="48" height="67"/>
+				<span class="result-body">
+					<span class="result-name">{ r.Name }</span>
+					<span class="tags">
+						if r.House != "" {
+							<span class="tag house">{ r.House }</span>
+						}
+						if r.Type != "" {
+							<span class="tag type">{ r.Type }</span>
+						}
+						if r.Rarity != "" {
+							<span class="tag rarity">{ r.Rarity }</span>
+						}
+						if r.Set != "" {
+							<span class="tag set">{ r.Set }</span>
+						}
+					</span>
+					<span class="numbers">
+						<span><img src="/static/img/Aember.png" alt="amber" width="12" height="12"/>{ r.Amber }</span>
+						if r.Power != "" {
+							<span><img src="/static/img/power.svg" alt="power" width="14" height="14"/>{ r.Power }</span>
+						}
+						if r.Armor != "" {
+							<span><img src="/static/img/armor.svg" alt="armor" width="14" height="14"/>{ r.Armor }</span>
+						}
+					</span>
+				</span>
+			</button>
+		}
+	</div>
+}
+
+// Game is the play area. Each guess replaces it.
+templ Game(g GameView) {
+	<section id="game" class="game" aria-live="polite">
+		if g.Message != "" {
+			<p class="message" role="status">{ g.Message }</p>
+		}
+		if g.OutOfGuesses {
+			<div class="out">
+				if g.Continued {
+					<span>Still guessing. Your result counts as a miss.</span>
+				} else {
+					<span>Out of guesses after { strconv.Itoa(game.MaxGuesses) } tries.</span>
+					<button type="button" class="primary" data-on:click="$continued = true; @post('/guess')">Continue?</button>
+				}
+				<button type="button" data-on:click="$revealed = true; @post('/guess')">Show answer</button>
+			</div>
+		}
+		if g.Shown {
+			<div class={ "result-box", templ.KV("won", g.Won), templ.KV("lost", !g.Won) }>
+				if g.Won {
+					<p class="result-title">Congratulations! You found it!</p>
+				} else {
+					<p class="result-title">Better luck tomorrow!</p>
+				}
+				<p>The card was: <strong>{ g.Answer }</strong></p>
+				<p class="tries">{ g.Tries() }</p>
+				<button type="button" class="share" data-share={ g.Share } data-on:click="keyfordle.share(el)">
+					@copyIcon()
+					<span class="share-label">Share Result</span>
+				</button>
+			</div>
+		}
+		<div class="rows">
+			for _, r := range g.Rows {
+				@row(r)
+			}
+		</div>
+	</section>
+}
+
+templ row(r RowView) {
+	<div class={ "row", templ.KV("fresh", r.Fresh), templ.KV("empty", r.Empty) }>
+		if r.Empty {
+			<div class="thumb blank" aria-hidden="true">—</div>
+		} else {
+			<button type="button" class="thumb" data-zoom={ imageOr(r.Image) } data-name={ r.Name } aria-label={ "Enlarge " + r.Name }>
+				<img class="card-img" src={ imageOr(r.Image) } alt={ r.Name } width="80" height="112"/>
+			</button>
+		}
+		<div class="row-body">
+			<div class="guess-name">
+				if r.Empty {
+					<span>—</span>
+				} else {
+					for _, l := range r.Letters {
+						<span class={ "letter", l.Class } aria-label={ l.Label } style={ letterDelay(l.Pos) }>
+							{ l.Char }<span class="pos" aria-hidden="true">{ strconv.Itoa(l.Pos) }</span></span>
+					}
+				}
+			</div>
+			<div class="cells">
+				for _, c := range r.Cells {
+					<div class={ "cell", c.Class }>
+						<div class="cell-label">{ c.Label }</div>
+						<div class="cell-value">
+							{ c.Value }
+							@hintIcon(c.Icon)
+						</div>
+					</div>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ howToPlay() {
+	<section id="how-to-play" class="howto">
+		<h2>How to play</h2>
+		<p>
+			Find today's card in { strconv.Itoa(game.MaxGuesses) } guesses. Each guess shows how <strong>your guess</strong> compares to today's card. A new card comes at midnight, your local time.
+		</p>
+		<ul>
+			<li><span class="key hit">@hintIcon("check")</span><span>Same as today's card.</span></li>
+			<li><span class="key close">@hintIcon("up")</span><span>Close. Your guess is higher, rarer, or from a newer set. Today's card is lower, less rare, or older.</span></li>
+			<li><span class="key close">@hintIcon("down")</span><span>Close. Your guess is lower, less rare, or from an older set. Today's card is higher, rarer, or newer.</span></li>
+			<li><span class="key miss"></span><span>Different from today's card.</span></li>
+			<li>
+				<span class="key-letters"><span class="letter correct">A</span><span class="letter present">B</span><span class="letter absent">C</span></span>
+				<span>Name letters: green is in the right spot, yellow is elsewhere in the name, red is not in the name.</span>
+			</li>
+		</ul>
+	</section>
+}
+
+// StatsBody is the player's own results, for the stats dialog.
+templ StatsBody(v StatsView) {
+	<div id="mystats-body">
+		<h2>Your stats</h2>
+		<dl class="my-numbers">
+			<div><dd>{ strconv.Itoa(v.Stats.Played) }</dd><dt>Played</dt></div>
+			<div><dd>{ strconv.Itoa(v.WinPercent()) }</dd><dt>Win %</dt></div>
+			<div><dd>{ strconv.Itoa(v.Stats.CurrentStreak) }</dd><dt>Current streak</dt></div>
+			<div><dd>{ strconv.Itoa(v.Stats.MaxStreak) }</dd><dt>Max streak</dt></div>
+		</dl>
+		<h3>Guesses per win</h3>
+		<div class="bars">
+			for _, b := range v.Bars() {
+				<div class="bar-row">
+					<span class="bar-n">{ strconv.Itoa(b.Guesses) }</span>
+					<div class="bar-track">
+						<div class={ "bar", templ.KV("mark", b.Mark) } style={ b.Width }>{ strconv.Itoa(b.Count) }</div>
+					</div>
+				</div>
+			}
+		</div>
+		<p class="fine">Saved in this browser. A day found after Continue? counts as missed.</p>
+	</div>
+}
+
+templ feedbackDialog(date string) {
+	<dialog id="feedback" class="zoom feedback">
+		<form id="feedback-form" class="zoom-card feedback-card" data-date={ date }>
+			<button type="button" class="zoom-close" aria-label="Close" data-close>
+				@closeIcon()
+			</button>
+			<h2>Feedback</h2>
+			<p class="feedback-help">Report a wrong card, a bug, or an idea. The message goes to the site's maintainer with the address of this page and the day.</p>
+			<textarea id="feedback-text" name="message" rows="6" maxlength="1500" required aria-label="Feedback"></textarea>
+			<div class="feedback-actions">
+				<span id="feedback-status" role="status"></span>
+				<button type="submit" class="primary">Send</button>
+			</div>
+		</form>
+	</dialog>
+}

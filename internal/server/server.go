@@ -1,47 +1,62 @@
-// Package server exposes KeyFordle over HTTP.
+// Package server serves KeyFordle over HTTP.
 //
-// The API keeps the upstream KFStats paths and JSON shapes, because the lifted
-// React page calls them unchanged. Everything that is not the API or /health is
-// the page.
+// The game page is Go, templ and Datastar. The server checks each guess and
+// answers with the hints, so the page never holds the day's card before the
+// game ends. The player's guesses live in the browser's localStorage; each
+// request sends them, and the server replays the game from them.
 package server
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
+	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/dmikalova/project-standards/web/compress"
+	"github.com/starfederation/datastar-go/datastar"
 
 	"github.com/dmikalova/keyfordle/internal/cards"
 	"github.com/dmikalova/keyfordle/internal/feedback"
+	"github.com/dmikalova/keyfordle/internal/game"
+	"github.com/dmikalova/keyfordle/internal/localday"
 	"github.com/dmikalova/keyfordle/internal/store"
+	"github.com/dmikalova/keyfordle/internal/web"
 )
 
-// MaxGuesses is the page's MAX_GUESSES. A finished game reports between one and
-// this many guesses.
-const MaxGuesses = 6
-
-// Search limits. Upstream's default was 20; the page asks for the cap, so its
-// dropdown can fill the window. The cap keeps one request from returning the
-// whole pool.
+// Search limits. The page asks for the cap, so its dropdown can fill the
+// window. The cap keeps one request from returning the whole pool.
 const (
 	defaultSearchLimit = 20
 	maxSearchLimit     = 50
+	// minQuery is the shortest search the page sends.
+	minQuery = 2
 )
 
-// maxBodyBytes bounds a finished-game report. The real body is under 100 bytes.
-const maxBodyBytes = 4 << 10
+// maxSignalBytes bounds a request's signals. A player with every day played
+// sends about 50 bytes a day.
+const maxSignalBytes = 1 << 20
 
-// dateLayout is how a day is written in the API and in SQL.
-const dateLayout = "2006-01-02"
+// maxPlayed bounds the saved games one request may report.
+const maxPlayed = 20000
 
-// Store is the state the API reads and writes. *store.Store implements it.
+// popularShown is how many of the most played days the page offers.
+const popularShown = 5
+
+// dateLayout is how a day is written in URLs and in SQL.
+const dateLayout = game.DateLayout
+
+// Store is the state the server reads and writes. *store.Store implements it.
 type Store interface {
 	ClaimDay(ctx context.Context, date string, candidates []string) (string, error)
 	Day(ctx context.Context, date string) (store.Day, error)
@@ -53,7 +68,6 @@ type Store interface {
 type Server struct {
 	pool  *cards.Pool
 	store Store
-	site  http.Handler
 	log   *slog.Logger
 	now   func() time.Time
 	// feedback posts the feedback form to Discord. It is never nil; a handler
@@ -65,7 +79,6 @@ type Server struct {
 type Options struct {
 	Pool   *cards.Pool
 	Store  Store
-	Site   http.Handler
 	Logger *slog.Logger
 	// Now is the clock. It defaults to time.Now; tests set it.
 	Now func() time.Time
@@ -80,55 +93,53 @@ func New(o Options) *Server {
 		now = time.Now
 	}
 
-	fb := o.Feedback
-	if fb == nil {
-		fb = feedback.New("", o.Logger)
+	log := o.Logger
+	if log == nil {
+		log = slog.Default()
 	}
 
-	return &Server{
-		pool:     o.Pool,
-		store:    o.Store,
-		site:     o.Site,
-		log:      o.Logger,
-		now:      now,
-		feedback: fb,
+	fb := o.Feedback
+	if fb == nil {
+		fb = feedback.New("", log)
 	}
+
+	return &Server{pool: o.Pool, store: o.Store, log: log, now: now, feedback: fb}
 }
 
 // Handler returns the routed handler. Cross-origin protection rejects a POST
-// whose Origin or Sec-Fetch-Site says it came from another site. It replaces
-// upstream's Django CSRF token: the page and the API share one origin.
+// whose Origin or Sec-Fetch-Site says it came from another site.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /{$}", s.handlePage)
+	mux.HandleFunc("POST /guess", s.handleGuess)
+	mux.HandleFunc("GET /search", s.handleSearch)
+	mux.HandleFunc("GET /calendar", s.handleCalendar)
+	mux.HandleFunc("POST /stats", s.handleStats)
+	mux.HandleFunc("POST /random", s.handleRandom)
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.HandleFunc("GET /robots.txt", handleRobots)
-	mux.HandleFunc("GET /api/decks/public/daily_card/{$}", s.handleDailyCard)
+	mux.HandleFunc("GET /favicon.svg", staticFile("img/favicon.svg"))
+	mux.HandleFunc("GET /og.jpg", staticFile("img/og.jpg"))
+	mux.Handle("GET /static/", web.StaticHandler())
+	// The React page served its images under /assets/.
+	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(
+			w,
+			r,
+			"/static/img/"+path.Base(r.PathValue("name")),
+			http.StatusMovedPermanently,
+		)
+	})
 	mux.HandleFunc("GET /api/decks/public/card_search/{$}", s.handleCardSearch)
-	mux.HandleFunc("POST /api/decks/public/record_keyfordle_completion/{$}", s.handleCompletion)
-	mux.HandleFunc("GET /api/decks/public/keyfordle_stats/{$}", s.handleStats)
 	mux.HandleFunc("GET /api/decks/public/keyfordle_days/{$}", s.handlePopularDays)
 	mux.HandleFunc("GET /api/feedback", s.handleFeedbackStatus)
 	mux.Handle("POST /api/feedback", s.feedback)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "Not found")
 	})
-	mux.HandleFunc("/", s.handlePage)
 
 	return limit(compress.Wrap(http.NewCrossOriginProtection().Handler(mux), compress.Default))
-}
-
-// handlePage serves the page for GET and HEAD. It is registered without a
-// method so that /api/ stays the more specific pattern for every method.
-func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
-
-		return
-	}
-
-	s.site.ServeHTTP(w, r)
 }
 
 // handleHealth is liveness only. It does not touch the database, so a database
@@ -138,50 +149,42 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	_, _ = io.WriteString(w, "ok\n")
 }
 
-// handleFeedbackStatus tells the page whether to show the feedback button.
+// handleFeedbackStatus says whether the feedback form is on.
 func (s *Server) handleFeedbackStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"enabled": s.feedback.Enabled()})
 }
 
-// FirstDay is KeyForge's release, the earliest day a player can pick.
-const FirstDay = "2018-11-15"
-
 // errBadDay is the answer to a day outside FirstDay to today.
-var errBadDay = errors.New("date must be a YYYY-MM-DD day from " + FirstDay + " to today")
+var errBadDay = errors.New("date must be a YYYY-MM-DD day from " +
+	web.FirstDay.Format(dateLayout) + " to today")
 
-// today is the current UTC date. Upstream ran in UTC too.
-func (s *Server) today() string { return s.now().UTC().Format(dateLayout) }
+// today is the player's date: the date in the zone that the tz cookie names,
+// or the UTC date without the cookie. Upstream changed days at midnight UTC.
+func (s *Server) today(r *http.Request) time.Time {
+	return localday.Today(s.now(), localday.Zone(r))
+}
 
-// dayOf returns the day a request names, or today when it names none. A day
-// after today is refused, so no one can see a card before its day.
-func (s *Server) dayOf(requested string) (string, error) {
+// dayOf returns the day a request names, or the player's today when it names
+// none. A day is open once it has started somewhere on Earth. A later day is
+// refused, so no one can see a card before its day.
+func (s *Server) dayOf(r *http.Request, requested string) (time.Time, error) {
 	if requested == "" {
-		return s.today(), nil
+		return s.today(r), nil
 	}
 
 	day, err := time.Parse(dateLayout, requested)
-	if err != nil {
-		return "", errBadDay
+	if err != nil || day.Before(web.FirstDay) || day.After(localday.Latest(s.now())) {
+		return time.Time{}, errBadDay
 	}
 
-	date := day.Format(dateLayout)
-	if date < FirstDay || date > s.today() {
-		return "", errBadDay
-	}
-
-	return date, nil
+	return day, nil
 }
 
-// claimDay returns the card of date. A new day takes the pool's first candidate
-// that no other day holds. Every day, past or present, picks from the whole
-// pool.
-func (s *Server) claimDay(ctx context.Context, date string) (cards.Card, error) {
-	day, err := time.Parse(dateLayout, date)
-	if err != nil {
-		return cards.Card{}, err
-	}
-
-	name, err := s.store.ClaimDay(ctx, date, s.pool.Candidates(day))
+// claimDay returns the card of a day. A new day takes the pool's first
+// candidate that no other day holds. Every day, past or present, picks from
+// the whole pool.
+func (s *Server) claimDay(ctx context.Context, day time.Time) (cards.Card, error) {
+	name, err := s.store.ClaimDay(ctx, day.Format(dateLayout), s.pool.Candidates(day))
 	if err != nil {
 		return cards.Card{}, err
 	}
@@ -196,183 +199,338 @@ func (s *Server) claimDay(ctx context.Context, date string) (cards.Card, error) 
 	return card, nil
 }
 
-// handleDailyCard returns the card of ?date=, or today's card. today is always
-// included, so the page knows how far forward a player may go.
-func (s *Server) handleDailyCard(w http.ResponseWriter, r *http.Request) {
-	date, err := s.dayOf(r.URL.Query().Get("date"))
+// handlePage serves the game of ?date=, or of the player's today. A bad or
+// future date goes to today. The page shows an empty board; the page script
+// sends the saved guesses, and the guess route fills the board.
+func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
+	day, err := s.dayOf(r, r.URL.Query().Get("date"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-
-		return
-	}
-
-	card, err := s.claimDay(r.Context(), date)
-	if err != nil {
-		s.log.Error("daily card", "error", err)
-		writeError(w, http.StatusInternalServerError, "Failed to get daily card")
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"card":      card,
-		"date":      date,
-		"today":     s.today(),
-		"first_day": FirstDay,
-	})
-}
-
-func (s *Server) handleCardSearch(w http.ResponseWriter, r *http.Request) {
-	limit := defaultSearchLimit
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			limit = min(n, maxSearchLimit)
-		}
-	}
-
-	results := s.pool.Search(r.URL.Query().Get("search"), limit)
-	writeJSON(w, http.StatusOK, map[string]any{"results": results})
-}
-
-// completion is the page's finished-game report. card_name is required, as
-// upstream, but the stored card is the day's card whatever the page sends.
-// Date is the day played; an empty Date is today.
-type completion struct {
-	CardName   string `json:"card_name"`
-	Date       string `json:"date"`
-	GameWon    bool   `json:"game_won"`
-	NumGuesses int    `json:"num_guesses"`
-}
-
-func (s *Server) handleCompletion(w http.ResponseWriter, r *http.Request) {
-	var c completion
-
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid JSON body")
-
-		return
-	}
-
-	switch {
-	case strings.TrimSpace(c.CardName) == "":
-		writeError(w, http.StatusBadRequest, "card_name is required")
-
-		return
-	case c.NumGuesses <= 0:
-		writeError(w, http.StatusBadRequest, "num_guesses must be greater than 0")
-
-		return
-	case c.NumGuesses > MaxGuesses:
-		writeError(
-			w,
-			http.StatusBadRequest,
-			"num_guesses must be at most "+strconv.Itoa(MaxGuesses),
-		)
-
-		return
-	}
-
-	date, err := s.dayOf(c.Date)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 
 		return
 	}
 
 	ctx := r.Context()
 
-	if _, err := s.claimDay(ctx, date); err != nil {
-		s.log.Error("record completion: claim the day", "error", err)
-		writeError(w, http.StatusInternalServerError, "Failed to record completion")
-
-		return
-	}
-
-	day, err := s.store.RecordFinish(ctx, date, c.GameWon, c.NumGuesses)
+	target, err := s.claimDay(ctx, day)
 	if err != nil {
-		s.log.Error("record completion", "error", err)
-		writeError(w, http.StatusInternalServerError, "Failed to record completion")
+		s.fail(w, "claim the day", err)
 
 		return
 	}
 
-	out := statsOf(day)
-	out.PlayerRank = day.GamesPlayed
-	writeJSON(w, http.StatusOK, out)
+	today := s.today(r)
+	st := game.State{}
+
+	v := web.PageView{
+		Base:     baseURL(r),
+		Day:      day,
+		Today:    today,
+		Feedback: s.feedback.Enabled(),
+		Game:     web.NewGameView(&st, target, day, 0, false),
+		Stats:    s.dayStats(ctx, day, today),
+		Popular:  s.popular(ctx, day, today),
+		Cal:      web.CalendarFor(day, today),
+	}
+
+	// The page depends on the tz cookie and on the day's totals.
+	w.Header().Set("Cache-Control", "no-cache")
+	varyByZone(w)
+	s.render(w, r, web.GamePage(v))
 }
 
-// handleStats returns the totals of ?date=, or today's.
-func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
-	date, err := s.dayOf(r.URL.Query().Get("date"))
+// dayStats returns a day's totals. A failure is logged, and the page shows
+// no totals.
+func (s *Server) dayStats(ctx context.Context, day, today time.Time) web.DayStats {
+	id := day.Format(dateLayout)
+
+	d, err := s.store.Day(ctx, id)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		if !errors.Is(err, store.ErrNoDay) {
+			s.log.Error("day stats", "error", err)
+		}
 
-		return
+		return web.NewDayStats(id, day.Equal(today), 0, 0, 0, 0)
 	}
 
-	day, err := s.store.Day(r.Context(), date)
-	if errors.Is(err, store.ErrNoDay) {
-		writeJSON(w, http.StatusOK, stats{Date: date})
-
-		return
-	}
-
-	if err != nil {
-		s.log.Error("stats", "error", err)
-		writeError(w, http.StatusInternalServerError, "Failed to get stats")
-
-		return
-	}
-
-	writeJSON(w, http.StatusOK, statsOf(day))
+	return web.NewDayStats(id, day.Equal(today), d.GamesPlayed, d.Wins, d.Losses, d.TotalGuesses)
 }
 
-// stats is upstream's KeyFordleStatsSerializer, plus player_rank on a recorded
-// completion. A day with no row has a null card and zeros, and no timestamps.
-type stats struct {
-	Date           string     `json:"date"`
-	CardOfTheDay   *string    `json:"card_of_the_day"`
-	GamesPlayed    int        `json:"games_played"`
-	Wins           int        `json:"wins"`
-	Losses         int        `json:"losses"`
-	TotalGuesses   int        `json:"total_guesses"`
-	WinRate        float64    `json:"win_rate"`
-	AverageGuesses float64    `json:"average_guesses"`
-	CreatedAt      *time.Time `json:"created_at,omitempty"`
-	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
-	PlayerRank     int        `json:"player_rank,omitempty"`
-}
+// popular returns the most played days, up to today. A failure is logged, and
+// the page shows none.
+func (s *Server) popular(ctx context.Context, day, today time.Time) []web.PopularDay {
+	days, err := s.store.PopularDays(ctx, popularDaysLimit)
+	if err != nil {
+		s.log.Error("popular days", "error", err)
 
-func statsOf(d store.Day) stats {
-	// Upstream wrote its timestamps in UTC.
-	d.CreatedAt = d.CreatedAt.UTC()
-	d.UpdatedAt = d.UpdatedAt.UTC()
-
-	out := stats{
-		Date:         d.Date.Format(dateLayout),
-		CardOfTheDay: &d.CardName,
-		GamesPlayed:  d.GamesPlayed,
-		Wins:         d.Wins,
-		Losses:       d.Losses,
-		TotalGuesses: d.TotalGuesses,
-		CreatedAt:    &d.CreatedAt,
-		UpdatedAt:    &d.UpdatedAt,
+		return nil
 	}
 
-	if d.GamesPlayed > 0 {
-		out.WinRate = float64(d.Wins) / float64(d.GamesPlayed) * 100
-		out.AverageGuesses = float64(d.TotalGuesses) / float64(d.GamesPlayed)
+	var out []web.PopularDay
+
+	for _, d := range days {
+		date := time.Date(d.Date.Year(), d.Date.Month(), d.Date.Day(), 0, 0, 0, 0, time.UTC)
+		if date.After(today) || len(out) == popularShown {
+			continue
+		}
+
+		out = append(out, web.PopularDay{
+			URL:     web.DayURL(date, today),
+			Label:   date.Format("Jan 2, 2006"),
+			Plays:   d.GamesPlayed,
+			Current: date.Equal(day),
+		})
 	}
 
 	return out
 }
 
+// guessSignals are the signals a guess sends: the day, the saved game and
+// the picked card.
+type guessSignals struct {
+	Date      string   `json:"date"`
+	Guesses   []string `json:"guesses"`
+	Pick      string   `json:"pick"`
+	Continued bool     `json:"continued"`
+	Revealed  bool     `json:"revealed"`
+	Recorded  bool     `json:"recorded"`
+	Rank      int      `json:"rank"`
+}
+
+// guessMessages are the answers to a refused guess.
+var guessMessages = map[error]string{
+	game.ErrRepeat:      "You already guessed this card!",
+	game.ErrUnknownCard: "Pick a card from the list.",
+}
+
+// handleGuess replays the saved game, adds the picked card, and answers with
+// the board. Without a pick it only replays, as on a page load, Continue and
+// Show answer. The day's totals count a game once, when the guess that ends
+// it comes and the browser has not counted it before.
+func (s *Server) handleGuess(w http.ResponseWriter, r *http.Request) {
+	var in guessSignals
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxSignalBytes)
+	if err := datastar.ReadSignals(r, &in); err != nil || len(in.Guesses) > game.MaxReplay {
+		http.Error(w, "bad request", http.StatusBadRequest)
+
+		return
+	}
+
+	day, err := s.dayOf(r, in.Date)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+
+		return
+	}
+
+	ctx := r.Context()
+
+	target, err := s.claimDay(ctx, day)
+	if err != nil {
+		s.fail(w, "claim the day to guess", err)
+
+		return
+	}
+
+	st := game.Replay(s.pool, target, in.Guesses, in.Continued, in.Revealed)
+	wasFinished := st.Finished()
+
+	var message string
+
+	fresh := false
+
+	if in.Pick != "" {
+		err := st.Apply(s.pool, target, in.Pick)
+		fresh = err == nil
+		message = guessMessages[err]
+	}
+
+	sse := datastar.NewSSE(w, r)
+	rank, recorded := in.Rank, in.Recorded
+
+	if fresh && !wasFinished && st.Finished() && !recorded {
+		d, err := s.store.RecordFinish(ctx, day.Format(dateLayout), st.Won, len(st.Guesses))
+		if err != nil {
+			s.log.Error("record a finished game", "error", err)
+		} else {
+			rank, recorded = d.GamesPlayed, true
+			s.patch(sse, web.Stats(web.NewDayStats(
+				day.Format(dateLayout), day.Equal(s.today(r)),
+				d.GamesPlayed, d.Wins, d.Losses, d.TotalGuesses,
+			)))
+		}
+	}
+
+	gv := web.NewGameView(&st, target, day, rank, fresh)
+	gv.Message = message
+	s.patch(sse, web.Game(gv))
+
+	names := make([]string, len(st.Guesses))
+	for i, g := range st.Guesses {
+		names[i] = g.Card.Name
+	}
+
+	signals := map[string]any{
+		"guesses":   names,
+		"pick":      "",
+		"recorded":  recorded,
+		"rank":      rank,
+		"continued": st.Continued,
+		"revealed":  st.Revealed,
+		"_save":     st.Save(day.Format(dateLayout), target, rank),
+		"_finished": st.Finished(),
+		"_open":     false,
+	}
+
+	if fresh {
+		signals["query"] = ""
+	}
+
+	if err := sse.MarshalAndPatchSignals(signals); err != nil {
+		s.log.Warn("patch the signals", "error", err)
+	}
+}
+
+// searchSignals are the signals the search sends.
+type searchSignals struct {
+	Query   string   `json:"query"`
+	Guesses []string `json:"guesses"`
+}
+
+// handleSearch answers the search box with the cards whose names match,
+// without the cards the game already has.
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	var in searchSignals
+	if err := datastar.ReadSignals(r, &in); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+
+		return
+	}
+
+	var out []web.ResultView
+
+	if len([]rune(strings.TrimSpace(in.Query))) >= minQuery {
+		for _, c := range s.pool.Search(in.Query, maxSearchLimit) {
+			if !slices.Contains(in.Guesses, c.Name) {
+				out = append(out, web.NewResultView(c))
+			}
+		}
+	}
+
+	s.patch(datastar.NewSSE(w, r), web.Results(out))
+}
+
+// handleCalendar answers the day picker's month buttons with that month.
+func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
+	today := s.today(r)
+	cal := web.CalendarFor(time.Time{}, today)
+
+	if year, month, ok := web.ParseMonth(r.URL.Query().Get("month")); ok {
+		selected, _ := time.Parse(dateLayout, r.URL.Query().Get("day"))
+		cal = web.NewCalendar(year, month, selected, today)
+	}
+
+	varyByZone(w)
+	s.patch(datastar.NewSSE(w, r), web.Calendar(cal))
+}
+
+// playedSignals are the signals that Your stats and Random day send: the
+// day on the page and every game saved in the browser.
+type playedSignals struct {
+	Date   string        `json:"date"`
+	Played []game.Played `json:"played"`
+}
+
+func (s *Server) readPlayed(w http.ResponseWriter, r *http.Request) (playedSignals, bool) {
+	var in playedSignals
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxSignalBytes)
+	if err := datastar.ReadSignals(r, &in); err != nil || len(in.Played) > maxPlayed {
+		http.Error(w, "bad request", http.StatusBadRequest)
+
+		return in, false
+	}
+
+	return in, true
+}
+
+// handleStats opens the player's own results.
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+	in, ok := s.readPlayed(w, r)
+	if !ok {
+		return
+	}
+
+	v := web.StatsView{Stats: game.Stats(in.Played, s.today(r).Format(dateLayout))}
+
+	for _, p := range in.Played {
+		if p.Date == in.Date && p.Status() == game.StatusWon {
+			v.Highlight = p.Guesses
+		}
+	}
+
+	sse := datastar.NewSSE(w, r)
+	s.patch(sse, web.StatsBody(v))
+
+	if err := sse.MarshalAndPatchSignals(map[string]any{"played": []game.Played{}}); err != nil {
+		s.log.Warn("patch the signals", "error", err)
+	}
+
+	if err := sse.ExecuteScript(`document.getElementById("mystats").showModal()`); err != nil {
+		s.log.Warn("open the stats", "error", err)
+	}
+}
+
+// handleRandom goes to a random day the player has not played.
+func (s *Server) handleRandom(w http.ResponseWriter, r *http.Request) {
+	in, ok := s.readPlayed(w, r)
+	if !ok {
+		return
+	}
+
+	today := s.today(r)
+
+	current, err := time.Parse(dateLayout, in.Date)
+	if err != nil {
+		current = today
+	}
+
+	day := game.RandomDay(web.FirstDay, today, current, in.Played, newRNG())
+
+	if err := datastar.NewSSE(w, r).Redirect(web.DayURL(day, today)); err != nil {
+		s.log.Warn("go to a random day", "error", err)
+	}
+}
+
+func (s *Server) handleCardSearch(w http.ResponseWriter, r *http.Request) {
+	n := defaultSearchLimit
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if l, err := strconv.Atoi(v); err == nil && l > 0 {
+			n = min(l, maxSearchLimit)
+		}
+	}
+
+	results := s.pool.Search(r.URL.Query().Get("search"), n)
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
 // popularDaysLimit is how many days the popular-days list returns.
 const popularDaysLimit = 10
 
-// handlePopularDays lists the most played days. It leaves out each day's card,
-// so the list spoils no day a player has not played.
+// popularDay is one day in the popular-days list. It leaves out the day's
+// card, so the list spoils no day a player has not played.
+type popularDay struct {
+	Date           string  `json:"date"`
+	GamesPlayed    int     `json:"games_played"`
+	Wins           int     `json:"wins"`
+	Losses         int     `json:"losses"`
+	TotalGuesses   int     `json:"total_guesses"`
+	WinRate        float64 `json:"win_rate"`
+	AverageGuesses float64 `json:"average_guesses"`
+}
+
+// handlePopularDays lists the most played days, as upstream's API did.
 func (s *Server) handlePopularDays(w http.ResponseWriter, r *http.Request) {
 	days, err := s.store.PopularDays(r.Context(), popularDaysLimit)
 	if err != nil {
@@ -382,20 +540,88 @@ func (s *Server) handlePopularDays(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out := make([]stats, len(days))
+	out := make([]popularDay, len(days))
 
 	for i, d := range days {
-		out[i] = statsOf(d)
-		out[i].CardOfTheDay = nil
-		out[i].CreatedAt = nil
-		out[i].UpdatedAt = nil
+		out[i] = popularDay{
+			Date:         d.Date.Format(dateLayout),
+			GamesPlayed:  d.GamesPlayed,
+			Wins:         d.Wins,
+			Losses:       d.Losses,
+			TotalGuesses: d.TotalGuesses,
+		}
+
+		if d.GamesPlayed > 0 {
+			out[i].WinRate = float64(d.Wins) / float64(d.GamesPlayed) * 100
+			out[i].AverageGuesses = float64(d.TotalGuesses) / float64(d.GamesPlayed)
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"days": out})
 }
 
-// writeJSON writes v. API answers are never cached: they change with every
-// finished game and every new day.
+// varyByZone marks a response that depends on the tz cookie, so no cache
+// gives one player's day to another.
+func varyByZone(w http.ResponseWriter) { w.Header().Add("Vary", "Cookie") }
+
+func (s *Server) patch(sse *datastar.ServerSentEventGenerator, c templ.Component) {
+	if err := sse.PatchElementTempl(c); err != nil {
+		s.log.Warn("patch an element", "error", err)
+	}
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, c templ.Component) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+	if err := c.Render(r.Context(), w); err != nil {
+		s.log.Error("render a page", "error", err, "path", r.URL.Path)
+	}
+}
+
+func (s *Server) fail(w http.ResponseWriter, what string, err error) {
+	s.log.Error(what, "error", err)
+	http.Error(w, "Something went wrong. Try again in a moment.", http.StatusInternalServerError)
+}
+
+// baseURL is the scheme and host the client used. Cloud Run ends TLS in
+// front of the service and says so in X-Forwarded-Proto.
+func baseURL(r *http.Request) string {
+	scheme := "https"
+	if p := r.Header.Get("X-Forwarded-Proto"); p != "" {
+		scheme = p
+	} else if r.TLS == nil && isLocal(r.Host) {
+		scheme = "http"
+	}
+
+	return scheme + "://" + r.Host
+}
+
+func isLocal(host string) bool {
+	return strings.HasPrefix(host, "localhost") || strings.HasPrefix(host, "127.0.0.1") ||
+		strings.HasPrefix(host, "[::1]")
+}
+
+// newRNG returns a generator seeded from crypto/rand.
+func newRNG() *rand.Rand {
+	var seed [16]byte
+
+	_, _ = cryptorand.Read(seed[:]) // crypto/rand.Read never fails.
+
+	return rand.New(
+		rand.NewPCG(binary.LittleEndian.Uint64(seed[:8]), binary.LittleEndian.Uint64(seed[8:])),
+	)
+}
+
+// staticFile serves one embedded file at a fixed path, such as the favicon
+// that every keyforge.cards site shares.
+func staticFile(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		http.ServeFileFS(w, r, web.Static, name)
+	}
+}
+
+// writeJSON writes v. API answers are never cached.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")

@@ -5,16 +5,23 @@ KeyFordle, the daily KeyForge card-guessing game, at
 
 KeyFordle was created by the KFStats contributors
 ([Valnor280/KFStats](https://github.com/Valnor280/KFStats)). This repository
-lifts its game page as is and serves it from a Go backend. See [NOTICE](NOTICE).
+serves the game from Go, templ and Datastar. The rules and the wording are
+upstream's. See [NOTICE](NOTICE).
 
 ## How it works
 
-1. The first request of a UTC day picks the day's card from the card pool and
-   stores it in Postgres.
-2. The page searches the pool as the player types and compares each guess with
-   the day's card in the browser.
-3. A finished game adds to the day's totals. The page shows the totals and the
-   player's finishing rank.
+1. The first request of a day picks the day's card from the card pool and
+   stores it in Postgres. The day changes at midnight in the player's time
+   zone: the page writes the zone to the `tz` cookie, and the server reads it.
+   Without the cookie, the day is the UTC date.
+2. The search box asks the server for the cards whose names match.
+3. The server checks each guess and answers with the hints. The page gets the
+   day's card only when the player finds it or asks to see it.
+4. The browser keeps each day's guesses in `localStorage`, under
+   `keyfordle_<date>`. Each request sends them, and the server replays the
+   game from them. A game saved by the old React page still loads.
+5. A finished game adds to the day's totals once. The page shows the totals
+   and the player's finishing rank.
 
 The card pool is `internal/cards/cards.json`, embedded in the binary. Card
 images come from the public keyforge.cards image bucket.
@@ -29,24 +36,31 @@ count, and what it takes to add those cards.
 
 ## Routes
 
-| Route                                                 | Purpose                  |
-| ----------------------------------------------------- | ------------------------ |
-| `GET /api/decks/public/daily_card/`                   | The day's card and date  |
-| `GET /api/decks/public/card_search/?search=&limit=`   | Cards whose name matches |
-| `POST /api/decks/public/record_keyfordle_completion/` | Count a finished game    |
-| `GET /api/decks/public/keyfordle_stats/`              | The day's totals         |
-| `GET /health`                                         | Liveness, no database    |
-| `GET /*`                                              | The page                 |
+| Route                                               | Purpose                                     |
+| --------------------------------------------------- | ------------------------------------------- |
+| `GET /`                                             | Today's game                                |
+| `GET /?date=YYYY-MM-DD`                             | The game of a day                           |
+| `POST /guess`                                       | Check a guess, or replay a game (SSE)       |
+| `GET /search`                                       | The search results (SSE)                    |
+| `GET /calendar`                                     | One month of the day picker (SSE)           |
+| `POST /stats`                                       | The player's own results (SSE)              |
+| `POST /random`                                      | Go to a random day not played (SSE)         |
+| `POST /api/feedback`                                | Post the feedback form to Discord           |
+| `GET /api/decks/public/card_search/?search=&limit=` | Cards whose name matches, as upstream's API |
+| `GET /api/decks/public/keyfordle_days/`             | The most played days, as upstream's API     |
+| `GET /static/*`                                     | Embedded CSS, JS, fonts and images          |
+| `GET /health`                                       | Liveness, no database                       |
 
-The paths are the upstream KFStats paths, so the page calls them unchanged.
+The React page's `daily_card`, `keyfordle_stats` and
+`record_keyfordle_completion` routes are gone: they sent the day's card to the
+browser, or let any client count a game.
 
 ## Developing
 
 ```sh
-vp install                   # frontend dependencies
-mage ci:fix && mage ci:check # Go gate, must print ALL GREEN
-vp check && vp test          # frontend gate
-vp run build                 # build the page into internal/site/assets/app
+mage ci:fix && mage ci:check # must print ALL GREEN
+mage templ                   # after editing a .templ file
+mage theme                   # after editing theme/themes.json
 ```
 
 Run it against a local Postgres. Apply `db/schema.hcl` with Atlas first, then
@@ -55,7 +69,6 @@ write a config file:
 ```sh
 echo '{"DATABASE_URL_TRANSACTION": "postgres://..."}' > tmp/config.json
 go run ./cmd/keyfordle -secrets tmp/config.json
-vp dev                       # page with hot reload, API proxied to :8080
 ```
 
 The `internal/store` tests run against that database when

@@ -20,8 +20,25 @@ it. Its house, rarity, expansion and image come from that set.
 
 ## Day
 
-One UTC date. A day has one card and the totals of the games finished on it.
-The first request of the day stores the card.
+One calendar date. A day has one card and the totals of the games finished on
+it. Every player gets the same card on the same date. The first request of the
+day stores the card.
+
+## Today
+
+The player's local date. The page writes the browser's IANA time zone name to
+the `tz` cookie, and the server takes today from it. Without a valid cookie,
+today is the UTC date. So a new card comes at midnight in the player's zone.
+A day opens once it has started somewhere on Earth, at UTC+14. The server
+refuses a later day.
+
+## Saved game
+
+One day's game in the browser's `localStorage`, under `keyfordle_<date>`:
+the guesses with their hints, and whether the player won, continued or asked
+to see the card. It holds the day's card only once the page shows it. The
+server never stores it; each request sends the guesses, and the server
+replays the game.
 
 ## Daily pick
 
@@ -31,8 +48,9 @@ in name order.
 
 ## Finished game
 
-A game the player won or lost after six guesses. The page reports it once, and
-the server adds it to the day's totals.
+A game the player won, or lost after six guesses. The guess that ends it adds
+it to the day's totals, once: the browser marks the counted game with
+`keyfordle_completed_<date>`.
 
 ## Rank
 

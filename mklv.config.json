@@ -4,25 +4,9 @@
   "entrypoint": "cmd/keyfordle/main.go",
   "kind": "cloudrun",
   "ignore": {
-    "git": ["/bin/", "/build/", "coverage.*", "/keyfordle", "/internal/site/assets/app/"],
-    "docker": ["internal/site/assets/app"]
+    "git": ["/bin/", "/build/", "coverage.*", "/keyfordle"]
   },
   "tools": {
-    "pnpm": {
-      "catalog": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
-        "vite-plus": "1.4.0"
-      },
-      "overrides": {
-        "vite@*": "catalog:"
-      },
-      "peerDependencyRules": {
-        "allowAny": ["vite"],
-        "allowedVersions": {
-          "vite": "*"
-        }
-      }
-    },
     "misspell": {
       "exclude": ["internal/cards/cards.json", "docs/excluded-cards.json"]
     }

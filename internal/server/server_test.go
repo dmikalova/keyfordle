@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -132,337 +135,662 @@ func (f *fakeStore) PopularDays(_ context.Context, limit int) ([]store.Day, erro
 
 var noon = time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 
-func newServer(t *testing.T, st *fakeStore) http.Handler {
-	t.Helper()
-
-	return newServerWith(t, st, nil)
+// poolNames are the test pool, in name order.
+var poolNames = []string{
+	"Ancient Bear", "Bear Flute", "Ether Spider", "Krump", "Lava Ball",
+	"Punch", "Troll", "Unicorn", "Zap",
 }
 
-// newServerWith is newServer with a feedback handler. Nil turns the form off.
-func newServerWith(t *testing.T, st *fakeStore, fb *feedback.Handler) http.Handler {
+func testPool(t *testing.T) *cards.Pool {
 	t.Helper()
 
+	houses := []string{"Untamed", "Brobnar", "Dis", "Shadows"}
 	power := "3"
-	zero := "0"
 
-	pool, err := cards.New([]cards.Entry{
-		{
-			Name:     "Ancient Bear",
-			House:    "Untamed",
-			CardType: "Creature",
-			Power:    &power,
-			Armor:    &zero,
-			Traits:   []string{},
-		},
-		{Name: "Bear Flute", House: "Untamed", CardType: "Artifact", Traits: []string{}},
-		{
-			Name:     "Ether Spider",
-			House:    "Shadows",
-			CardType: "Creature",
-			Power:    &power,
-			Armor:    &zero,
-			Traits:   []string{},
-		},
-	})
+	var entries []cards.Entry
+
+	for i, name := range poolNames {
+		entries = append(entries, cards.Entry{
+			Name:      name,
+			House:     houses[i%len(houses)],
+			CardType:  "Creature",
+			Rarity:    "Common",
+			Amber:     i % 3,
+			Power:     &power,
+			Expansion: 341,
+			Traits:    []string{}})
+	}
+
+	pool, err := cards.New(entries)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	site := http.HandlerFunc(
-		func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "page") },
-	)
+	return pool
+}
+
+func newServer(t *testing.T, st *fakeStore) http.Handler {
+	t.Helper()
+
+	return newServerAt(t, st, nil, noon)
+}
+
+// newServerAt is a server with a feedback handler and the clock stopped at
+// now. A nil handler turns the form off.
+func newServerAt(t *testing.T, st *fakeStore, fb *feedback.Handler, now time.Time) http.Handler {
+	t.Helper()
 
 	return server.New(server.Options{
-		Pool:     pool,
+		Pool:     testPool(t),
 		Store:    st,
-		Site:     site,
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now:      func() time.Time { return noon },
+		Now:      func() time.Time { return now },
 		Feedback: fb,
 	}).Handler()
 }
 
-func do(t *testing.T, h http.Handler, r *http.Request) (int, map[string]any, http.Header) {
-	t.Helper()
+func serve(h http.Handler, r *http.Request, tz string) *httptest.ResponseRecorder {
+	if tz != "" {
+		r.AddCookie(&http.Cookie{Name: "tz", Value: tz})
+	}
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
 
-	var body map[string]any
-	if strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("%s %s: decode %q: %v", r.Method, r.URL, rec.Body.String(), err)
-		}
-	}
-
-	return rec.Code, body, rec.Header()
+	return rec
 }
 
-func post(body string) *http.Request {
-	r := httptest.NewRequest(
-		http.MethodPost,
-		"/api/decks/public/record_keyfordle_completion/",
-		strings.NewReader(body),
-	)
+func get(h http.Handler, path, tz string) *httptest.ResponseRecorder {
+	return serve(h, httptest.NewRequest(http.MethodGet, path, nil), tz)
+}
+
+// send posts Datastar signals.
+func send(t *testing.T, h http.Handler, path string, signals any) *httptest.ResponseRecorder {
+	t.Helper()
+
+	b, err := json.Marshal(signals)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(b))
 	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Datastar-Request", "true")
 
-	return r
+	return serve(h, r, "")
 }
 
-func TestDailyCardIsClaimedOnce(t *testing.T) {
+// guess is the signals of one guess.
+type guess struct {
+	Date      string   `json:"date"`
+	Guesses   []string `json:"guesses"`
+	Pick      string   `json:"pick"`
+	Continued bool     `json:"continued"`
+	Revealed  bool     `json:"revealed"`
+	Recorded  bool     `json:"recorded"`
+	Rank      int      `json:"rank"`
+}
+
+// filledRows counts the guess rows with a card.
+var filledRows = regexp.MustCompile(`class="row( fresh)?"`)
+
+// allRows counts every guess row, filled or empty.
+var allRows = regexp.MustCompile(`class="row( fresh| empty)?"`)
+
+// answerOf opens a day's page, which claims the day, and returns its card.
+func answerOf(t *testing.T, h http.Handler, st *fakeStore, date string) string {
+	t.Helper()
+
+	path := "/"
+	if date != "2026-11-25" {
+		path = "/?date=" + date
+	}
+
+	if rec := get(h, path, ""); rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", path, rec.Code)
+	}
+
+	d, ok := st.days[date]
+	if !ok {
+		t.Fatalf("GET %s claimed no card", date)
+	}
+
+	return d.CardName
+}
+
+// missesFor returns the pool's names without the answer.
+func missesFor(answer string) []string {
+	return slices.DeleteFunc(slices.Clone(poolNames), func(s string) bool { return s == answer })
+}
+
+func TestPage(t *testing.T) {
 	st := newFakeStore()
 	h := newServer(t, st)
 
-	code, body, hdr := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/", nil),
-	)
-	if code != http.StatusOK || body["date"] != "2026-11-25" {
-		t.Fatalf("daily_card = %d %v", code, body)
+	rec := get(h, "/", "")
+	body := rec.Body.String()
+	answer := st.days["2026-11-25"].CardName
+
+	if rec.Code != http.StatusOK || !strings.Contains(body, `data-today="2026-11-25"`) ||
+		strings.Count(body, `class="row empty"`) != 6 {
+		t.Fatalf("GET / = %d", rec.Code)
 	}
 
-	if hdr.Get("Cache-Control") != "no-store" {
-		t.Errorf("Cache-Control = %q", hdr.Get("Cache-Control"))
+	if strings.Contains(body, answer) {
+		t.Errorf("the page holds the day's card %q", answer)
 	}
 
-	first := body["card"].(map[string]any)["name"]
+	if rec.Header().Get("Cache-Control") != "no-cache" ||
+		!slices.Contains(rec.Header().Values("Vary"), "Cookie") {
+		t.Errorf("headers = %v", rec.Header())
+	}
 
-	// A stored card wins over the pool's pick.
+	if !strings.Contains(body, "A new card comes at midnight, your local time.") {
+		t.Error("the help text does not name local midnight")
+	}
+
+	// A second load reads the stored card.
 	st.days["2026-11-25"].CardName = "Bear Flute"
+	get(h, "/", "")
 
-	_, body, _ = do(t, h, httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/", nil))
-	if got := body["card"].(map[string]any)["name"]; got != "Bear Flute" {
-		t.Fatalf("daily_card after the claim = %v (first %v), want the stored card", got, first)
+	if len(st.days) != 1 || st.days["2026-11-25"].CardName != "Bear Flute" {
+		t.Errorf("days = %v", st.days)
+	}
+
+	past := get(h, "/?date=2019-06-01", "")
+	if past.Code != http.StatusOK || !bytes.Contains(past.Body.Bytes(), []byte("(a past day)")) ||
+		!bytes.Contains(past.Body.Bytes(), []byte(`href="/">Today</a>`)) {
+		t.Errorf("a past day = %d", past.Code)
+	}
+
+	// A bad day, or a day that has not started anywhere, goes to today. At
+	// noon UTC the 26th has started at UTC+14.
+	for _, date := range []string{"2018-11-14", "2026-11-27", "2019-13-01", "yesterday"} {
+		rec := get(h, "/?date="+date, "")
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+			t.Errorf(
+				"?date=%s = %d %s, want a redirect to /",
+				date,
+				rec.Code,
+				rec.Header().Get("Location"),
+			)
+		}
+	}
+
+	if rec := get(h, "/?date=2026-11-26", ""); rec.Code != http.StatusOK {
+		t.Errorf("?date=2026-11-26 = %d, want 200", rec.Code)
+	}
+
+	if rec := get(h, "/?date=2018-11-15", ""); rec.Code != http.StatusOK ||
+		!bytes.Contains(rec.Body.Bytes(), []byte(`class="arrow disabled" aria-hidden="true">‹`)) {
+		t.Errorf("the first day = %d, want no previous arrow", rec.Code)
 	}
 }
 
-// TestDaysDoNotRepeatCards claims as many days as the pool has cards: each
-// gets its own card. The next day repeats a card, because none is left.
-func TestDaysDoNotRepeatCards(t *testing.T) {
-	st := newFakeStore()
-	h := newServer(t, st)
-
-	seen := map[any]bool{}
-
-	for _, date := range []string{"2020-01-01", "2020-01-02", "2020-01-03"} {
-		code, body, _ := do(
-			t,
-			h,
-			httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/?date="+date, nil),
-		)
-		if code != http.StatusOK {
-			t.Fatalf("daily_card?date=%s = %d %v", date, code, body)
-		}
-
-		name := body["card"].(map[string]any)["name"]
-		if seen[name] {
-			t.Fatalf("%s repeated %v; days so far %v", date, name, seen)
-		}
-
-		seen[name] = true
-	}
-
-	code, body, _ := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/?date=2020-01-04", nil),
-	)
-	if code != http.StatusOK || !seen[body["card"].(map[string]any)["name"]] {
-		t.Fatalf("the day after the pool ran out = %d %v", code, body)
-	}
-}
-
-func TestDailyCardFailures(t *testing.T) {
+func TestPageFailures(t *testing.T) {
 	st := newFakeStore()
 	h := newServer(t, st)
 
 	st.days["2026-11-25"] = &store.Day{CardName: "Removed From The Pool"}
 
-	code, body, _ := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/", nil),
-	)
-	if code != http.StatusInternalServerError || body["error"] == nil {
-		t.Fatalf("a stored card missing from the pool = %d %v", code, body)
+	if rec := get(h, "/", ""); rec.Code != http.StatusInternalServerError {
+		t.Errorf("a stored card missing from the pool = %d", rec.Code)
 	}
 
 	st.fail = errors.New("database down")
 
-	code, _, _ = do(t, h, httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/", nil))
-	if code != http.StatusInternalServerError {
-		t.Fatalf("a store failure = %d", code)
+	if rec := get(h, "/?date=2020-01-01", ""); rec.Code != http.StatusInternalServerError {
+		t.Errorf("the store down = %d", rec.Code)
+	}
+}
+
+// TestGuessWin plays today: a miss, a refused repeat, then the card. The card
+// stays out of every answer until the game ends, and the totals count the
+// game once.
+func TestGuessWin(t *testing.T) {
+	st := newFakeStore()
+	h := newServer(t, st)
+	answer := answerOf(t, h, st, "2026-11-25")
+	miss := missesFor(answer)[0]
+
+	rec := send(t, h, "/guess", guess{Date: "2026-11-25", Pick: miss})
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK || len(filledRows.FindAllString(body, -1)) != 1 ||
+		!strings.Contains(body, `class="row fresh"`) {
+		t.Fatalf("a miss = %d %s", rec.Code, body)
+	}
+
+	if strings.Contains(body, answer) || !strings.Contains(body, `"targetCard":null`) {
+		t.Errorf("a miss shows the card %q: %s", answer, body)
+	}
+
+	if !strings.Contains(body, `"guesses":["`+miss+`"]`) {
+		t.Errorf("a miss does not save the guess: %s", body)
+	}
+
+	rec = send(t, h, "/guess", guess{Date: "2026-11-25", Guesses: []string{miss}, Pick: miss})
+	if !bytes.Contains(rec.Body.Bytes(), []byte("You already guessed this card!")) {
+		t.Errorf("a repeat = %s", rec.Body.String())
+	}
+
+	rec = send(t, h, "/guess", guess{Date: "2026-11-25", Guesses: []string{miss}, Pick: "Nope"})
+	if !bytes.Contains(rec.Body.Bytes(), []byte("Pick a card from the list.")) {
+		t.Errorf("an unknown card = %s", rec.Body.String())
+	}
+
+	rec = send(t, h, "/guess", guess{Date: "2026-11-25", Guesses: []string{miss}, Pick: answer})
+	body = rec.Body.String()
+
+	for _, want := range []string{
+		"Congratulations! You found it!", "Guessed in 2/6 tries", `"recorded":true`,
+		`"rank":1`, "Today&#39;s Statistics", `"gameWon":true`, "I was the 1st to finish!",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("a win lacks %q: %s", want, body)
+		}
+	}
+
+	if d := st.days["2026-11-25"]; d.GamesPlayed != 1 || d.Wins != 1 || d.TotalGuesses != 2 {
+		t.Errorf("the totals after a win = %+v", d)
+	}
+
+	// A reload replays the game and counts nothing again.
+	rec = send(
+		t,
+		h,
+		"/guess",
+		guess{Date: "2026-11-25", Guesses: []string{miss, answer}, Recorded: true, Rank: 1},
+	)
+	if !bytes.Contains(rec.Body.Bytes(), []byte("Congratulations")) ||
+		st.days["2026-11-25"].GamesPlayed != 1 {
+		t.Errorf("a replay = %s, totals %+v", rec.Body.String(), st.days["2026-11-25"])
+	}
+
+	// A replay without the count mark does not count either: only a guess
+	// that ends the game does.
+	send(t, h, "/guess", guess{Date: "2026-11-25", Guesses: []string{miss, answer}})
+
+	if st.days["2026-11-25"].GamesPlayed != 1 {
+		t.Errorf("a replay counted: %+v", st.days["2026-11-25"])
+	}
+
+	// A guess after the win is refused.
+	rec = send(
+		t,
+		h,
+		"/guess",
+		guess{Date: "2026-11-25", Guesses: []string{miss, answer}, Pick: missesFor(answer)[1]},
+	)
+	if len(filledRows.FindAllString(rec.Body.String(), -1)) != 2 {
+		t.Errorf("a guess after the win = %s", rec.Body.String())
+	}
+}
+
+// TestGuessLoss plays a past day: six misses, Continue, a seventh miss, then
+// Show answer.
+func TestGuessLoss(t *testing.T) {
+	st := newFakeStore()
+	h := newServer(t, st)
+	answer := answerOf(t, h, st, "2019-06-01")
+	misses := missesFor(answer)
+
+	rec := send(t, h, "/guess", guess{Date: "2019-06-01", Guesses: misses[:5], Pick: misses[5]})
+	body := rec.Body.String()
+
+	if !strings.Contains(body, "Out of guesses after 6 tries.") || strings.Contains(body, answer) ||
+		!strings.Contains(body, `"recorded":true`) {
+		t.Errorf("six misses = %s", body)
+	}
+
+	if d := st.days["2019-06-01"]; d.GamesPlayed != 1 || d.Losses != 1 || d.TotalGuesses != 6 {
+		t.Errorf("the totals after a loss = %+v", d)
+	}
+
+	rec = send(
+		t,
+		h,
+		"/guess",
+		guess{Date: "2019-06-01", Guesses: misses[:6], Continued: true, Recorded: true},
+	)
+	if body := rec.Body.String(); len(allRows.FindAllString(body, -1)) != 7 ||
+		!strings.Contains(body, "Still guessing.") {
+		t.Errorf("Continue = %s", body)
+	}
+
+	rec = send(t, h, "/guess", guess{
+		Date: "2019-06-01", Guesses: misses[:6], Pick: misses[6], Continued: true, Recorded: true,
+	})
+	if body := rec.Body.String(); len(filledRows.FindAllString(body, -1)) != 7 ||
+		strings.Contains(body, answer) {
+		t.Errorf("a seventh miss = %s", body)
+	}
+
+	if st.days["2019-06-01"].GamesPlayed != 1 {
+		t.Errorf("a miss after the loss counted: %+v", st.days["2019-06-01"])
+	}
+
+	rec = send(t, h, "/guess", guess{
+		Date: "2019-06-01", Guesses: misses[:7], Continued: true, Revealed: true, Recorded: true,
+	})
+	body = rec.Body.String()
+
+	for _, want := range []string{"Better luck tomorrow!", answer, "You used 7 guesses", "Failed"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Show answer lacks %q: %s", want, body)
+		}
+	}
+
+	// Show answer before six misses does nothing.
+	rec = send(t, h, "/guess", guess{Date: "2019-06-01", Guesses: misses[:1], Revealed: true})
+	if bytes.Contains(rec.Body.Bytes(), []byte(answer)) {
+		t.Errorf("an early Show answer shows the card: %s", rec.Body.String())
+	}
+}
+
+func TestGuessRefusals(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	if rec := send(
+		t,
+		h,
+		"/guess",
+		guess{Date: "2026-11-27", Pick: "Krump"},
+	); rec.Code != http.StatusBadRequest {
+		t.Errorf("a future day = %d", rec.Code)
+	}
+
+	long := make([]string, 201)
+	for i := range long {
+		long[i] = "Krump"
+	}
+
+	if rec := send(
+		t,
+		h,
+		"/guess",
+		guess{Date: "2026-11-25", Guesses: long},
+	); rec.Code != http.StatusBadRequest {
+		t.Errorf("201 guesses = %d", rec.Code)
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/guess", strings.NewReader(`{"date":`))
+	r.Header.Set("Content-Type", "application/json")
+
+	if rec := serve(h, r, ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad JSON = %d", rec.Code)
+	}
+
+	r = httptest.NewRequest(http.MethodPost, "/guess", strings.NewReader(`{"date":"2026-11-25"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "https://evil.example")
+
+	if rec := serve(h, r, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("a cross-origin guess = %d, want 403", rec.Code)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	search := func(signals string) string {
+		return get(h, "/search?datastar="+url.QueryEscape(signals), "").Body.String()
+	}
+
+	body := search(`{"query":"bear","guesses":["Bear Flute"]}`)
+	if !strings.Contains(body, "Ancient Bear") || strings.Contains(body, "Bear Flute") {
+		t.Errorf("search without the guessed card = %s", body)
+	}
+
+	if body := search(`{"query":"b","guesses":[]}`); strings.Contains(body, "result-name") {
+		t.Errorf("a one-letter search = %s", body)
+	}
+
+	if rec := get(
+		h,
+		"/search",
+		"",
+	); rec.Code != http.StatusOK ||
+		bytes.Contains(rec.Body.Bytes(), []byte("result-name")) {
+		t.Errorf("a search without signals = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPlayerStatsAndRandomDay(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	played := []map[string]any{
+		{"date": "2026-11-24", "guesses": 2, "won": true},
+		{"date": "2026-11-25", "guesses": 6, "won": false},
+	}
+
+	rec := send(t, h, "/stats", map[string]any{"date": "2026-11-24", "played": played})
+	body := rec.Body.String()
+
+	for _, want := range []string{"Your stats", `<dd>2</dd><dt>Played</dt>`, `<dd>50</dd><dt>Win %</dt>`, "bar mark", "showModal", `"played":[]`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("stats lacks %q: %s", want, body)
+		}
+	}
+
+	rec = send(t, h, "/random", map[string]any{"date": "2026-11-25", "played": played})
+	if body := rec.Body.String(); !strings.Contains(body, "?date=") ||
+		strings.Contains(body, "2026-11-24") {
+		t.Errorf("random day = %s", body)
+	}
+}
+
+func TestCalendar(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	rec := get(h, "/calendar?month=2019-06&day=2019-06-01", "")
+	body := rec.Body.String()
+
+	if rec.Code != http.StatusOK || !strings.Contains(body, `id="calendar"`) ||
+		!strings.Contains(body, `href="/?date=2019-06-01"`) ||
+		!slices.Contains(rec.Header().Values("Vary"), "Cookie") {
+		t.Errorf("calendar = %d %s", rec.Code, body)
+	}
+}
+
+// todayOf reads the player's today from a page.
+var todayOf = regexp.MustCompile(`data-today="([0-9-]+)"`)
+
+// TestLocalDay pins the player's today: the date in the zone that the tz
+// cookie names, or the UTC date without a valid cookie.
+func TestLocalDay(t *testing.T) {
+	// 11:00 UTC on 2026-11-25 is 01:00 on the 26th in Kiritimati (UTC+14)
+	// and 00:00 on the 25th in Pago Pago (UTC-11).
+	at := time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name string
+		tz   string
+		now  time.Time
+		want string
+	}{
+		{"no cookie", "", at, "2026-11-25"},
+		{"zone ahead", "Pacific/Kiritimati", at, "2026-11-26"},
+		{"zone behind", "Pacific/Pago_Pago", at, "2026-11-25"},
+		{
+			"zone behind before its midnight",
+			"Pacific/Pago_Pago",
+			at.Add(-time.Second),
+			"2026-11-24",
+		},
+		{"invalid zone", "Mars/Olympus_Mons", at, "2026-11-25"},
+		{"zone name too long", "Pacific/" + strings.Repeat("K", 60), at, "2026-11-25"},
+	}
+
+	for _, c := range cases {
+		st := newFakeStore()
+		h := newServerAt(t, st, nil, c.now)
+
+		rec := get(h, "/", c.tz)
+		if m := todayOf.FindStringSubmatch(rec.Body.String()); m == nil || m[1] != c.want {
+			t.Errorf("%s: today = %v, want %s", c.name, m, c.want)
+		}
+
+		if _, ok := st.days[c.want]; !ok {
+			t.Errorf("%s: the card of %s was not claimed", c.name, c.want)
+		}
+	}
+}
+
+// TestLocalDayKeepsTheCard pins that a date's card does not depend on the
+// zone that asks for it.
+func TestLocalDayKeepsTheCard(t *testing.T) {
+	at := time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)
+
+	ahead := newFakeStore()
+	get(newServerAt(t, ahead, nil, at), "/", "Pacific/Kiritimati")
+
+	byDate := newFakeStore()
+	get(newServerAt(t, byDate, nil, at), "/?date=2026-11-26", "")
+
+	if ahead.days["2026-11-26"].CardName != byDate.days["2026-11-26"].CardName {
+		t.Errorf("Kiritimati's today = %q, the 26th by date = %q",
+			ahead.days["2026-11-26"].CardName, byDate.days["2026-11-26"].CardName)
+	}
+}
+
+// TestFutureBoundary pins the future rule: a day opens when it starts at
+// UTC+14, at 10:00 UTC the day before. Every zone may open it by date.
+func TestFutureBoundary(t *testing.T) {
+	cases := []struct {
+		now  time.Time
+		code int
+	}{
+		{time.Date(2026, 11, 25, 9, 59, 59, 0, time.UTC), http.StatusSeeOther},
+		{time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC), http.StatusOK},
+	}
+
+	for _, c := range cases {
+		for _, tz := range []string{"", "Pacific/Pago_Pago", "Pacific/Kiritimati"} {
+			h := newServerAt(t, newFakeStore(), nil, c.now)
+
+			if rec := get(h, "/?date=2026-11-26", tz); rec.Code != c.code {
+				t.Errorf("at %s with tz %q: the 26th = %d, want %d", c.now, tz, rec.Code, c.code)
+			}
+		}
 	}
 }
 
 func TestCardSearch(t *testing.T) {
 	h := newServer(t, newFakeStore())
 
-	tests := []struct {
-		query string
-		want  int
-	}{
-		{"?search=bear&limit=10", 2},
-		{"?search=bear&limit=1", 1},
-		{"?search=bear&limit=nonsense", 2},
-		{"?search=b", 0},
-		{"", 0},
+	rec := get(h, "/api/decks/public/card_search/?search=bear&limit=1", "")
+
+	var body struct {
+		Results []cards.Card `json:"results"`
 	}
 
-	for _, tt := range tests {
-		code, body, _ := do(
-			t,
-			h,
-			httptest.NewRequest(http.MethodGet, "/api/decks/public/card_search/"+tt.query, nil),
-		)
-		results, ok := body["results"].([]any)
-
-		if code != http.StatusOK || !ok || len(results) != tt.want {
-			t.Errorf("card_search%s = %d %v, want %d results", tt.query, code, body, tt.want)
-		}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Results) != 1 {
+		t.Errorf("card_search = %d %s", rec.Code, rec.Body.String())
 	}
 }
 
-func TestCompletionCountsAndRanks(t *testing.T) {
+func TestPopularDays(t *testing.T) {
 	st := newFakeStore()
 	h := newServer(t, st)
 
-	code, body, _ := do(
-		t,
-		h,
-		post(`{"card_name": "Ether Spider", "game_won": true, "num_guesses": 3}`),
-	)
-	if code != http.StatusOK || body["player_rank"] != 1.0 || body["wins"] != 1.0 {
-		t.Fatalf("first completion = %d %v", code, body)
+	plays := map[string]int{"2019-01-01": 1, "2020-01-01": 3, "2021-01-01": 2, "2022-01-01": 0}
+	for date, n := range plays {
+		d, _ := time.Parse("2006-01-02", date)
+		st.days[date] = &store.Day{Date: d, CardName: "Krump", GamesPlayed: n}
 	}
 
-	code, body, _ = do(
-		t,
-		h,
-		post(`{"card_name": "Ether Spider", "game_won": false, "num_guesses": 6}`),
-	)
-	if code != http.StatusOK || body["player_rank"] != 2.0 || body["losses"] != 1.0 {
-		t.Fatalf("second completion = %d %v", code, body)
+	rec := get(h, "/api/decks/public/keyfordle_days/", "")
+
+	var body struct {
+		Days []map[string]any `json:"days"`
 	}
 
-	if body["win_rate"] != 50.0 || body["average_guesses"] != 4.5 {
-		t.Fatalf("stats = %v", body)
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("keyfordle_days = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// The page's card_name never changes which card the day stores.
-	if body["card_of_the_day"] == "Ether Spider" &&
-		st.days["2026-11-25"].CardName != "Ether Spider" {
-		t.Fatal("card_of_the_day came from the request")
-	}
-}
+	var got []string
 
-func TestCompletionValidation(t *testing.T) {
-	h := newServer(t, newFakeStore())
+	for _, d := range body.Days {
+		date, _ := d["date"].(string)
+		got = append(got, date)
 
-	tests := map[string]string{
-		"bad json":       `{`,
-		"no card":        `{"game_won": true, "num_guesses": 1}`,
-		"zero guesses":   `{"card_name": "X", "game_won": true, "num_guesses": 0}`,
-		"too many":       `{"card_name": "X", "game_won": true, "num_guesses": 7}`,
-		"string guesses": `{"card_name": "X", "game_won": true, "num_guesses": "3"}`,
-	}
-
-	for name, body := range tests {
-		code, resp, _ := do(t, h, post(body))
-		if code != http.StatusBadRequest || resp["error"] == nil {
-			t.Errorf("%s: %d %v, want 400 with an error", name, code, resp)
+		if _, ok := d["card_of_the_day"]; ok {
+			t.Errorf("popular day %v names its card", d["date"])
 		}
 	}
-}
 
-func TestCompletionRejectsCrossOrigin(t *testing.T) {
-	h := newServer(t, newFakeStore())
-
-	r := post(`{"card_name": "X", "game_won": true, "num_guesses": 1}`)
-	r.Host = "keyfordle.keyforge.cards"
-	r.Header.Set("Origin", "https://evil.example")
-	r.Header.Set("Sec-Fetch-Site", "cross-site")
-
-	if code, _, _ := do(t, h, r); code != http.StatusForbidden {
-		t.Fatalf("a cross-origin POST = %d, want 403", code)
+	if want := []string{"2020-01-01", "2021-01-01", "2019-01-01"}; !slices.Equal(got, want) {
+		t.Errorf("popular days = %v, want %v", got, want)
 	}
 
-	r = post(`{"card_name": "X", "game_won": true, "num_guesses": 1}`)
-	r.Host = "keyfordle.keyforge.cards"
-	r.Header.Set("Origin", "https://keyfordle.keyforge.cards")
-	r.Header.Set("Sec-Fetch-Site", "same-origin")
-
-	if code, _, _ := do(t, h, r); code != http.StatusOK {
-		t.Fatalf("a same-origin POST = %d, want 200", code)
-	}
-}
-
-func TestStats(t *testing.T) {
-	st := newFakeStore()
-	h := newServer(t, st)
-
-	code, body, _ := do(
-		t,
+	if page := get(
 		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/keyfordle_stats/", nil),
-	)
-	if code != http.StatusOK || body["card_of_the_day"] != nil || body["games_played"] != 0.0 ||
-		body["date"] != "2026-11-25" {
-		t.Fatalf("stats before any play = %d %v", code, body)
+		"/?date=2020-01-01",
+		"",
+	).Body.String(); !strings.Contains(
+		page,
+		"Jan 1, 2020 · 3",
+	) ||
+		!strings.Contains(page, `class="chip current"`) {
+		t.Error("the page does not list the most played days")
 	}
 
-	if _, ok := body["created_at"]; ok {
-		t.Error("an empty day has created_at")
-	}
+	st.fail = errors.New("down")
 
-	do(t, h, post(`{"card_name": "X", "game_won": true, "num_guesses": 2}`))
-
-	_, body, _ = do(
-		t,
+	if rec := get(
 		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/keyfordle_stats/", nil),
-	)
-	if body["games_played"] != 1.0 || body["card_of_the_day"] == nil {
-		t.Fatalf("stats after a play = %v", body)
-	}
-
-	st.fail = errors.New("database down")
-
-	if code, _, _ := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/keyfordle_stats/", nil),
-	); code != http.StatusInternalServerError {
-		t.Fatalf("stats on a store failure = %d", code)
+		"/api/decks/public/keyfordle_days/",
+		"",
+	); rec.Code != http.StatusInternalServerError {
+		t.Errorf("keyfordle_days with the store down = %d", rec.Code)
 	}
 }
 
 func TestRoutes(t *testing.T) {
 	h := newServer(t, newFakeStore())
 
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
-
-	if rec.Code != http.StatusOK {
-		t.Errorf("/health = %d", rec.Code)
+	cases := []struct {
+		path     string
+		code     int
+		location string
+	}{
+		{"/health", http.StatusOK, ""},
+		{"/favicon.svg", http.StatusOK, ""},
+		{"/og.jpg", http.StatusOK, ""},
+		{"/static/js/keyfordle.js", http.StatusOK, ""},
+		{"/assets/Aember.png", http.StatusMovedPermanently, "/static/img/Aember.png"},
+		{"/api/nope/", http.StatusNotFound, ""},
+		// The React page's API routes that held or counted the day's card.
+		{"/api/decks/public/daily_card/", http.StatusNotFound, ""},
+		{"/api/decks/public/keyfordle_stats/", http.StatusNotFound, ""},
+		{"/anything", http.StatusNotFound, ""},
 	}
 
-	code, body, _ := do(t, h, httptest.NewRequest(http.MethodGet, "/api/nope/", nil))
-	if code != http.StatusNotFound || body["error"] == nil {
-		t.Errorf("an unknown API path = %d %v, want a JSON 404", code, body)
+	for _, c := range cases {
+		rec := get(h, c.path, "")
+		if rec.Code != c.code || rec.Header().Get("Location") != c.location {
+			t.Errorf(
+				"%s = %d %q, want %d %q",
+				c.path,
+				rec.Code,
+				rec.Header().Get("Location"),
+				c.code,
+				c.location,
+			)
+		}
 	}
 
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/anything", nil))
-
-	if rec.Code != http.StatusOK || rec.Body.String() != "page" {
-		t.Errorf("/anything = %d %q, want the page", rec.Code, rec.Body.String())
+	if rec := serve(
+		h,
+		httptest.NewRequest(http.MethodPost, "/", nil),
+		"",
+	); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST / = %d, want 405", rec.Code)
 	}
 }
 
-// TestFeedback pins the feedback routes: the page asks whether the form is on,
-// and the POST goes to Discord only with a webhook and from the same origin.
 func TestFeedback(t *testing.T) {
 	var posts int
 
@@ -473,7 +801,7 @@ func TestFeedback(t *testing.T) {
 	}))
 	defer discord.Close()
 
-	send := func(origin string) *http.Request {
+	post := func(origin string) *http.Request {
 		r := httptest.NewRequest(
 			http.MethodPost,
 			"/api/feedback",
@@ -487,176 +815,39 @@ func TestFeedback(t *testing.T) {
 
 		return r
 	}
-	status := func() *http.Request { return httptest.NewRequest(http.MethodGet, "/api/feedback", nil) }
 
 	off := newServer(t, newFakeStore())
 
-	code, body, _ := do(t, off, status())
-	if code != http.StatusOK || body["enabled"] != false {
-		t.Errorf("status without a webhook = %d %v", code, body)
+	if rec := get(
+		off,
+		"/api/feedback",
+		"",
+	); !bytes.Contains(
+		rec.Body.Bytes(),
+		[]byte(`"enabled":false`),
+	) {
+		t.Errorf("status without a webhook = %s", rec.Body.String())
 	}
 
-	code, body, _ = do(t, off, send(""))
-	if code != http.StatusServiceUnavailable || body["error"] == nil {
-		t.Errorf("POST without a webhook = %d %v, want a JSON 503", code, body)
+	if rec := serve(off, post(""), ""); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("POST without a webhook = %d, want 503", rec.Code)
 	}
 
-	on := newServerWith(t, newFakeStore(), feedback.New(discord.URL, nil))
-
-	code, body, _ = do(t, on, status())
-	if code != http.StatusOK || body["enabled"] != true {
-		t.Errorf("status with a webhook = %d %v", code, body)
+	if bytes.Contains(get(off, "/", "").Body.Bytes(), []byte("feedback-open")) {
+		t.Error("the page shows the feedback button without a webhook")
 	}
 
-	if code, _, _ = do(t, on, send("https://evil.example")); code != http.StatusForbidden {
-		t.Errorf("cross-origin POST = %d, want 403", code)
+	on := newServerAt(t, newFakeStore(), feedback.New(discord.URL, nil), noon)
+
+	if !bytes.Contains(get(on, "/", "").Body.Bytes(), []byte("feedback-open")) {
+		t.Error("the page has no feedback button")
 	}
 
-	if code, _, _ = do(t, on, send("")); code != http.StatusNoContent || posts != 1 {
-		t.Errorf("POST = %d with %d posts, want 204 and 1 post", code, posts)
-	}
-}
-
-func TestPageRejectsWrites(t *testing.T) {
-	h := newServer(t, newFakeStore())
-
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader("")))
-
-	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
-		t.Fatalf("POST / = %d Allow %q, want 405", rec.Code, rec.Header().Get("Allow"))
-	}
-}
-
-// TestPastDays pins history mode: a past day has its own card and its own
-// totals, and a day before FirstDay or after today is refused.
-func TestPastDays(t *testing.T) {
-	st := newFakeStore()
-	h := newServer(t, st)
-
-	get := func(path string) (int, map[string]any) {
-		code, body, _ := do(t, h, httptest.NewRequest(http.MethodGet, path, nil))
-
-		return code, body
+	if rec := serve(on, post("https://evil.example"), ""); rec.Code != http.StatusForbidden {
+		t.Errorf("cross-origin POST = %d, want 403", rec.Code)
 	}
 
-	code, body := get("/api/decks/public/daily_card/?date=2019-06-01")
-	if code != http.StatusOK || body["date"] != "2019-06-01" || body["today"] != "2026-11-25" ||
-		body["first_day"] != server.FirstDay {
-		t.Fatalf("past daily_card = %d %v", code, body)
-	}
-
-	if _, ok := st.days["2019-06-01"]; !ok {
-		t.Fatal("a past day's card was not stored")
-	}
-
-	code, body, _ = do(
-		t,
-		h,
-		post(`{"card_name":"x","date":"2019-06-01","game_won":true,"num_guesses":2}`),
-	)
-	if code != http.StatusOK || body["date"] != "2019-06-01" || body["player_rank"] != 1.0 {
-		t.Fatalf("past completion = %d %v", code, body)
-	}
-
-	if _, ok := st.days["2026-11-25"]; ok {
-		t.Fatal("a past day's completion touched today")
-	}
-
-	code, body = get("/api/decks/public/keyfordle_stats/?date=2019-06-01")
-	if code != http.StatusOK || body["games_played"] != 1.0 {
-		t.Fatalf("past stats = %d %v", code, body)
-	}
-
-	for _, date := range []string{"2018-11-14", "2026-11-26", "2019-13-01", "yesterday"} {
-		if code, _ := get(
-			"/api/decks/public/daily_card/?date=" + date,
-		); code != http.StatusBadRequest {
-			t.Errorf("daily_card?date=%s = %d, want 400", date, code)
-		}
-
-		if code, _ := get(
-			"/api/decks/public/keyfordle_stats/?date=" + date,
-		); code != http.StatusBadRequest {
-			t.Errorf("keyfordle_stats?date=%s = %d, want 400", date, code)
-		}
-
-		body := `{"card_name":"x","date":"` + date + `","game_won":true,"num_guesses":2}`
-		if code, _, _ := do(t, h, post(body)); code != http.StatusBadRequest {
-			t.Errorf("completion on %s = %d, want 400", date, code)
-		}
-	}
-
-	if code, _ := get(
-		"/api/decks/public/daily_card/?date=" + server.FirstDay,
-	); code != http.StatusOK {
-		t.Errorf("daily_card on FirstDay = %d", code)
-	}
-}
-
-func TestPopularDays(t *testing.T) {
-	st := newFakeStore()
-	h := newServer(t, st)
-
-	plays := map[string]int{"2019-01-01": 1, "2020-01-01": 3, "2021-01-01": 2}
-	for date, n := range plays {
-		for range n {
-			body := `{"card_name":"x","date":"` + date + `","game_won":false,"num_guesses":6}`
-			if code, _, _ := do(t, h, post(body)); code != http.StatusOK {
-				t.Fatalf("completion on %s = %d", date, code)
-			}
-		}
-	}
-
-	// A day claimed but never finished is not popular.
-	do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/daily_card/?date=2022-01-01", nil),
-	)
-
-	code, body, _ := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/keyfordle_days/", nil),
-	)
-	if code != http.StatusOK {
-		t.Fatalf("keyfordle_days = %d %v", code, body)
-	}
-
-	days, ok := body["days"].([]any)
-	if !ok {
-		t.Fatalf("keyfordle_days body has no days list: %v", body)
-	}
-
-	var got []string
-
-	for _, d := range days {
-		day, ok := d.(map[string]any)
-		if !ok {
-			t.Fatalf("popular day is not an object: %v", d)
-		}
-
-		date, _ := day["date"].(string)
-		got = append(got, date)
-
-		if day["card_of_the_day"] != nil {
-			t.Errorf("popular day %v names its card", day["date"])
-		}
-	}
-
-	want := []string{"2020-01-01", "2021-01-01", "2019-01-01"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("popular days = %v, want %v", got, want)
-	}
-
-	st.fail = errors.New("down")
-
-	if code, _, _ := do(
-		t,
-		h,
-		httptest.NewRequest(http.MethodGet, "/api/decks/public/keyfordle_days/", nil),
-	); code != http.StatusInternalServerError {
-		t.Fatalf("keyfordle_days with the store down = %d", code)
+	if rec := serve(on, post(""), ""); rec.Code != http.StatusNoContent || posts != 1 {
+		t.Errorf("POST = %d with %d posts, want 204 and 1 post", rec.Code, posts)
 	}
 }

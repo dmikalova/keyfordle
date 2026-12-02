@@ -74,6 +74,18 @@ func TestHandlerDropsForeignPagesAndBadDays(t *testing.T) {
 	if strings.Contains(content, "evil") || !strings.Contains(content, "Day: 2026-12-01") {
 		t.Errorf("content = %q", content)
 	}
+
+	// The tz cookie makes today the player's date.
+	req := httptest.NewRequest(http.MethodPost, "/api/feedback", strings.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: "tz", Value: "America/Los_Angeles"})
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	content, _ = got["content"].(string)
+	if rec.Code != http.StatusNoContent || !strings.Contains(content, "Day: 2026-11-30") {
+		t.Errorf("with tz: %d content = %q", rec.Code, content)
+	}
 }
 
 func TestHandlerChecksTheMessageAndTheRate(t *testing.T) {

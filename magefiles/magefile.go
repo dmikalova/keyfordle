@@ -16,7 +16,6 @@ import (
 	"github.com/dmikalova/keyforge-data/card"
 	// mage:import ci
 	_ "github.com/dmikalova/project-standards/ci"
-	"github.com/magefile/mage/sh"
 
 	"github.com/dmikalova/keyfordle/internal/catalog"
 )
@@ -66,20 +65,6 @@ func Cards(vex *string) error {
 		0o600,
 	); err != nil {
 		return fmt.Errorf("write %s: %w", excludedDocPath, err)
-	}
-
-	// vp check formats JSON and Markdown too, so the files are written in its
-	// layout. Run `vp install` first if this fails.
-	if err := sh.Run(
-		"pnpm",
-		"exec",
-		"vp",
-		"fmt",
-		poolPath,
-		excludedPath,
-		excludedDocPath,
-	); err != nil {
-		return fmt.Errorf("format the card files: %w", err)
 	}
 
 	fmt.Printf("wrote %d pool cards to %s\n", len(res.Pool), poolPath)

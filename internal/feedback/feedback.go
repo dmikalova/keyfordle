@@ -21,6 +21,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dmikalova/keyfordle/internal/localday"
 )
 
 // The limits of one message.
@@ -104,7 +106,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.post(r.Context(), msg, page(req.Page), h.day(req.Date)); err != nil {
+	if err := h.post(r.Context(), msg, page(req.Page), h.day(r, req.Date)); err != nil {
 		h.log.Error("send feedback", "error", err)
 		writeError(w, http.StatusBadGateway, "the feedback did not send")
 
@@ -181,13 +183,14 @@ func (h *Handler) post(ctx context.Context, msg, pageURL, day string) error {
 }
 
 // day returns the day that the page shows: d if it is a YYYY-MM-DD day, else
-// today in UTC, as the game counts days.
-func (h *Handler) day(d string) string {
+// the player's today, as the game counts days. The tz cookie names the
+// player's zone; without it, today is the UTC date.
+func (h *Handler) day(r *http.Request, d string) string {
 	if t, err := time.Parse(dateLayout, strings.TrimSpace(d)); err == nil {
 		return t.Format(dateLayout)
 	}
 
-	return h.now().UTC().Format(dateLayout)
+	return localday.Today(h.now(), localday.Zone(r)).Format(dateLayout)
 }
 
 // page keeps a page URL of the site, or "".

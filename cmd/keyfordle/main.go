@@ -15,12 +15,14 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// The tz cookie names a player's zone. The zone database is built in, so
+	// the server does not depend on the image's zoneinfo files.
+	_ "time/tzdata"
 
 	"github.com/dmikalova/keyfordle/internal/cards"
 	"github.com/dmikalova/keyfordle/internal/config"
 	"github.com/dmikalova/keyfordle/internal/feedback"
 	"github.com/dmikalova/keyfordle/internal/server"
-	"github.com/dmikalova/keyfordle/internal/site"
 	"github.com/dmikalova/keyfordle/internal/store"
 )
 
@@ -75,7 +77,6 @@ func run() error {
 		Handler: server.New(server.Options{
 			Pool:   pool,
 			Store:  db,
-			Site:   site.Handler(),
 			Logger: log,
 			// The feedback form posts to DISCORD_WEBHOOK. Without it, as in
 			// local work, the form is off.

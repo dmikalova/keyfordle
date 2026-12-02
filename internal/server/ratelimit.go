@@ -7,12 +7,12 @@ import (
 	"github.com/dmikalova/project-standards/web/ratelimit"
 )
 
-// limits are the per-IP request limits (project-standards ADR 0010). The page's built assets are exempt like the static files.
+// limits are the per-IP request limits (project-standards ADR 0010). The static files and the favicon are exempt.
 var limits = ratelimit.Config{
 	PerSecond: ratelimit.Default.PerSecond,
 	Burst:     ratelimit.Default.Burst,
 	PerHour:   ratelimit.Default.PerHour,
-	Exempt:    slices.Concat(ratelimit.Default.Exempt, []string{"/assets/", "/favicon"}),
+	Exempt:    slices.Concat(ratelimit.Default.Exempt, []string{"/static/", "/favicon", "/og.jpg"}),
 }
 
 // limit puts h behind the per-IP request limits.

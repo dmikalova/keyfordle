@@ -4,10 +4,9 @@ Conventions for this repository.
 
 ## Validation
 
-Run both gates before calling work done:
-
-- `mage ci:fix && mage ci:check` must print `ALL GREEN`.
-- `vp check && vp test && vp run build` must pass. CI runs the same.
+Run `mage ci:fix && mage ci:check` before calling work done. It must print
+`ALL GREEN`. The build step also fails when a `.templ` file changed without
+`mage templ`.
 
 ## Package layout
 
@@ -18,28 +17,35 @@ Run both gates before calling work done:
 | `internal/catalog`  | Building the pool from keyforge-data (`mage cards`)    |
 | `internal/config`   | Reading `/secrets/config.json` and validating it       |
 | `internal/feedback` | Posting the feedback form to the Discord webhook       |
-| `internal/server`   | The API routes and the cross-origin check              |
-| `internal/site`     | Serving the built page with its cache headers          |
+| `internal/game`     | The rules: compare, replay, share text, player stats   |
+| `internal/localday` | The player's today from the `tz` time zone cookie      |
+| `internal/server`   | The routes, the guess check and the cross-origin check |
 | `internal/store`    | The Postgres queries                                   |
-| `web/`              | The React page lifted from KFStats                     |
+| `internal/web`      | templ pages, view models and the embedded static files |
+| `theme/themes.json` | The keyforge.cards themes for `mage theme` (mklv-ui)   |
 | `db/schema.hcl`     | The Atlas schema that CI applies to Supabase           |
 
 ## Rules
 
-- **The page is a lift and shift.** `web/src/pages/KeyFordle.tsx` stays as
-  close to upstream KFStats as the toolchain allows. A change to the game goes
-  in its own commit and names the upstream behavior it changes. The planned
-  replacement is Go with templ and Datastar, not a rewrite in React.
-- **The API keeps the upstream paths and JSON shapes.** The page calls them
-  unchanged. Do not rename a route or a field without changing the page in the
-  same commit.
+- **The page never gets the day's card early.** The server checks each guess
+  and sends the card only after a win or Show answer. Do not add a route or a
+  signal that sends it sooner.
+- **The game stays upstream's.** The rules in `internal/game` and the wording
+  in `internal/web` follow KFStats' KeyFordle. A change to the game goes in its
+  own commit and names the upstream behavior it changes.
+- **Saved games stay compatible.** The browser keeps a game under
+  `keyfordle_<date>` in upstream's GameState shape (`game.Saved`), and marks a
+  counted game with `keyfordle_completed_<date>`. Do not rename a key or a
+  field without a migration in `static/js/keyfordle.js`.
+- **Commit the generated templ code.** Run `mage templ` after editing a
+  `.templ` file. Run `mage theme` after editing `theme/themes.json`.
 - **The database decides who wins.** The day's card is claimed with an insert
   that does nothing on conflict, then read back. A finished game is one
   `UPDATE ... RETURNING`. Do not replace either with a read followed by a write.
 - **`/health` never touches the database.**
 - **Never hand-edit `internal/cards/cards.json` or `docs/excluded-cards.*`.**
   Run `mage cards`. It writes the pool and the excluded list from the
-  keyforge-data dataset, and formats them with `vp fmt`. It reads vex's
+  keyforge-data dataset, in Go's indented JSON. It reads vex's
   catalogs only for the sets that the dataset does not have yet. Run it again
   after a dataset publish adds a set. Every card lands in exactly one of the
   two; a new kind of card to leave out gets a `Reason`, a
@@ -54,7 +60,7 @@ Run both gates before calling work done:
   change them there and run `mage cards`. `mage images <dir>` converts
   the importer's PNGs to WebP at quality 85 and uploads them; the PNG
   originals go to the private `mklv-keyforge-cards` bucket. A card whose
-  image fails to load shows `web/public/assets/image-missing.svg`.
+  image fails to load shows `internal/web/static/img/image-missing.svg`.
 
 ## Talking to Supabase
 

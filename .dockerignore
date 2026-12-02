@@ -46,6 +46,3 @@ secrets/*
 **/.terraform
 **/*.tfstate
 **/*.tfstate.*
-
-# This project's additions, from ignore.docker in mklv.config.json. Edit them there.
-internal/site/assets/app

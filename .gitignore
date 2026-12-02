@@ -96,4 +96,3 @@ tmp/
 /build/
 coverage.*
 /keyfordle
-/internal/site/assets/app/
