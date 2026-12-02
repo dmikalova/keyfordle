@@ -6,7 +6,8 @@ Conventions for this repository.
 
 Run `mage ci:fix && mage ci:check` before calling work done. It must print
 `ALL GREEN`. The build step also fails when a `.templ` file changed without
-`mage templ`.
+`mage templ`. Run `mage ui:check` before you push a change to the page, the
+CSS or the JS (README: Developing).
 
 ## Package layout
 
@@ -23,6 +24,7 @@ Run `mage ci:fix && mage ci:check` before calling work done. It must print
 | `internal/store`    | The Postgres queries                                   |
 | `internal/web`      | templ pages, view models and the embedded static files |
 | `theme/themes.json` | The keyforge.cards themes for `mage theme` (mklv-ui)   |
+| `uicheck`           | The browser checks of `mage ui:check` (own Go module)  |
 | `db/schema.hcl`     | The Atlas schema that CI applies to Supabase           |
 
 ## Rules
