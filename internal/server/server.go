@@ -26,12 +26,12 @@ import (
 	"github.com/dmikalova/project-standards/web/compress"
 	"github.com/starfederation/datastar-go/datastar"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/feedback"
-	"github.com/dmikalova/keyfordle/internal/game"
-	"github.com/dmikalova/keyfordle/internal/localday"
-	"github.com/dmikalova/keyfordle/internal/store"
-	"github.com/dmikalova/keyfordle/internal/web"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/feedback"
+	"github.com/dmikalova/keyforge-wordle/internal/game"
+	"github.com/dmikalova/keyforge-wordle/internal/localday"
+	"github.com/dmikalova/keyforge-wordle/internal/store"
+	"github.com/dmikalova/keyforge-wordle/internal/web"
 )
 
 // Search limits. The page asks for the cap, so its dropdown can fill the

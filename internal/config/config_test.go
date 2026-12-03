@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dmikalova/keyfordle/internal/config"
+	"github.com/dmikalova/keyforge-wordle/internal/config"
 )
 
 func write(t *testing.T, body string) string {

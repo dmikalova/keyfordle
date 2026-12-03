@@ -11,7 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	templruntime "github.com/a-h/templ/runtime"
-	"github.com/dmikalova/keyfordle/internal/game"
+	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
 // GamePage is the game of one day.

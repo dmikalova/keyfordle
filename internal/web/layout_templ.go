@@ -298,7 +298,7 @@ func footer() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<footer class=\"site\"><p><a href=\"https://keyforge.cards\">keyforge.cards</a> <span>·</span> <a href=\"https://github.com/dmikalova/keyfordle\">Source</a> <label class=\"theme-picker\">Theme <select data-theme-picker aria-label=\"Theme\"></select></label></p><p class=\"fine\"><span>KeyFordle was created by the KFStats contributors (<a href=\"https://github.com/Valnor280/KFStats\">github.com/Valnor280/KFStats</a>), MIT License.</span></p><p class=\"fine\">KeyForge is a trademark of Ghost Galaxy. Unofficial, not affiliated.</p></footer>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<footer class=\"site\"><p><a href=\"https://keyforge.cards\">keyforge.cards</a> <span>·</span> <a href=\"https://github.com/dmikalova/keyforge-wordle\">Source</a> <label class=\"theme-picker\">Theme <select data-theme-picker aria-label=\"Theme\"></select></label></p><p class=\"fine\"><span>KeyFordle was created by the KFStats contributors (<a href=\"https://github.com/Valnor280/KFStats\">github.com/Valnor280/KFStats</a>), MIT License.</span></p><p class=\"fine\">KeyForge is a trademark of Ghost Galaxy. Unofficial, not affiliated.</p></footer>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/game"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
 // FirstDay is KeyForge's release, the earliest day a player can pick.

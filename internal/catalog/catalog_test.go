@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/dmikalova/keyfordle/internal/catalog"
+	"github.com/dmikalova/keyforge-wordle/internal/catalog"
 )
 
 // vex returns a vex checkout holding the given catalogs and an empty catalog for

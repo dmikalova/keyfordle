@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/dmikalova/keyfordle/internal/localday"
+	"github.com/dmikalova/keyforge-wordle/internal/localday"
 )
 
 // The limits of one message.

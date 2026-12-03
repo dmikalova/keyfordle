@@ -1,4 +1,4 @@
-# keyfordle
+# keyforge-wordle
 
 KeyFordle, the daily KeyForge card-guessing game, at
 [keyfordle.keyforge.cards](https://keyfordle.keyforge.cards).
@@ -68,7 +68,7 @@ write a config file:
 
 ```sh
 echo '{"DATABASE_URL_TRANSACTION": "postgres://..."}' > tmp/config.json
-go run ./cmd/keyfordle -secrets tmp/config.json
+go run ./cmd/keyforge-wordle -secrets tmp/config.json
 ```
 
 The `internal/store` tests run against that database when

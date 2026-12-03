@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 // The card images live under images/cards/ in the public keyforge.cards

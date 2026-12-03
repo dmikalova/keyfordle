@@ -12,7 +12,7 @@ import (
 	"github.com/dmikalova/keyforge-data/card"
 	"github.com/dmikalova/keyforge-data/derive"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 // LatestURL is the pointer file of the keyforge-data dataset in the public

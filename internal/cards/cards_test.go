@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 func entry(name, folded string) cards.Entry {

@@ -6,8 +6,8 @@ import (
 	"github.com/dmikalova/keyforge-data/card"
 	"github.com/dmikalova/keyforge-data/sets"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/catalog"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/catalog"
 )
 
 // dataset has the first two sets, with a card of every kind that the

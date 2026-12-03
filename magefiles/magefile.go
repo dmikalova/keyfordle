@@ -17,7 +17,7 @@ import (
 	// mage:import ci
 	_ "github.com/dmikalova/project-standards/ci"
 
-	"github.com/dmikalova/keyfordle/internal/catalog"
+	"github.com/dmikalova/keyforge-wordle/internal/catalog"
 )
 
 // The files Cards writes. Only the pool is embedded in the binary; the

@@ -1,10 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/dmikalova/project-standards/main/schema/mklv.config.schema.json",
-  "name": "keyfordle",
-  "entrypoint": "cmd/keyfordle/main.go",
+  "name": "keyforge-wordle",
+  "entrypoint": "cmd/keyforge-wordle/main.go",
   "kind": "cloudrun",
   "ignore": {
-    "git": ["/bin/", "/build/", "coverage.*", "/keyfordle"]
+    "git": ["/bin/", "/build/", "coverage.*", "/keyforge-wordle"]
   },
   "tools": {
     "misspell": {

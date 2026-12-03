@@ -12,14 +12,14 @@ RUN go mod download
 COPY . .
 
 ENV CGO_ENABLED=0 GOOS=linux
-RUN go build -trimpath -ldflags="-s -w" -o /out/keyfordle ./cmd/keyfordle
+RUN go build -trimpath -ldflags="-s -w" -o /out/keyforge-wordle ./cmd/keyforge-wordle
 
 # Run as a non-root user with no shell and no package manager.
 FROM gcr.io/distroless/static-debian12:nonroot
 
-COPY --from=build /out/keyfordle /keyfordle
+COPY --from=build /out/keyforge-wordle /keyforge-wordle
 
 EXPOSE 8080
 USER nonroot:nonroot
 
-ENTRYPOINT ["/keyfordle"]
+ENTRYPOINT ["/keyforge-wordle"]

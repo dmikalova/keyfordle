@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/store"
+	"github.com/dmikalova/keyforge-wordle/internal/store"
 )
 
 // The store tests need a Postgres with db/schema.hcl applied. They run when

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/game"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
 func day(s string) time.Time {

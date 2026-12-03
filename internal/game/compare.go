@@ -9,7 +9,7 @@ package game
 import (
 	"strings"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 // MaxGuesses is the number of guesses a player has before the game counts as

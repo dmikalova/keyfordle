@@ -1,4 +1,4 @@
-// Command keyfordle serves KeyFordle, the daily KeyForge card-guessing game.
+// Command keyforge-wordle serves KeyFordle, the daily KeyForge card-guessing game.
 //
 // It serves the React page and the four API routes the page calls. The day's
 // card and the finished-game totals live in Postgres.
@@ -19,11 +19,11 @@ import (
 	// the server does not depend on the image's zoneinfo files.
 	_ "time/tzdata"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/config"
-	"github.com/dmikalova/keyfordle/internal/feedback"
-	"github.com/dmikalova/keyfordle/internal/server"
-	"github.com/dmikalova/keyfordle/internal/store"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/config"
+	"github.com/dmikalova/keyforge-wordle/internal/feedback"
+	"github.com/dmikalova/keyforge-wordle/internal/server"
+	"github.com/dmikalova/keyforge-wordle/internal/store"
 )
 
 const (

@@ -95,4 +95,4 @@ tmp/
 /bin/
 /build/
 coverage.*
-/keyfordle
+/keyforge-wordle

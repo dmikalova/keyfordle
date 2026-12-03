@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 // card is Ancient Bear with the given changes.

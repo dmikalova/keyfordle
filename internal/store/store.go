@@ -98,12 +98,12 @@ func (s *Store) ClaimDay(ctx context.Context, date string, candidates []string) 
 	}
 
 	const insert = `
-		INSERT INTO keyfordle.days (date, card_name)
+		INSERT INTO keyforge_wordle.days (date, card_name)
 		SELECT $1::date, c.name
 		FROM unnest($2::text[]) WITH ORDINALITY AS c(name, rank)
 		LEFT JOIN (
 			SELECT card_name, count(*) AS uses
-			FROM keyfordle.days
+			FROM keyforge_wordle.days
 			GROUP BY card_name
 		) AS u ON u.card_name = c.name
 		ORDER BY coalesce(u.uses, 0), c.rank
@@ -128,7 +128,7 @@ func (s *Store) ClaimDay(ctx context.Context, date string, candidates []string) 
 func (s *Store) dayCard(ctx context.Context, date string) (string, error) {
 	var stored string
 
-	const query = `SELECT card_name FROM keyfordle.days WHERE date = $1::date`
+	const query = `SELECT card_name FROM keyforge_wordle.days WHERE date = $1::date`
 	err := s.pool.QueryRow(ctx, query, date).Scan(&stored)
 
 	return stored, err
@@ -136,7 +136,7 @@ func (s *Store) dayCard(ctx context.Context, date string) (string, error) {
 
 // Day returns the row for date, or ErrNoDay.
 func (s *Store) Day(ctx context.Context, date string) (Day, error) {
-	query := `SELECT ` + dayColumns + ` FROM keyfordle.days WHERE date = $1::date`
+	query := `SELECT ` + dayColumns + ` FROM keyforge_wordle.days WHERE date = $1::date`
 
 	d, err := scanDay(s.pool.QueryRow(ctx, query, date))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -155,7 +155,7 @@ func (s *Store) Day(ctx context.Context, date string) (Day, error) {
 // already have a row; claim it first.
 func (s *Store) RecordFinish(ctx context.Context, date string, won bool, guesses int) (Day, error) {
 	query := `
-		UPDATE keyfordle.days SET
+		UPDATE keyforge_wordle.days SET
 			games_played  = games_played + 1,
 			wins          = wins + CASE WHEN $2::boolean THEN 1 ELSE 0 END,
 			losses        = losses + CASE WHEN $2::boolean THEN 0 ELSE 1 END,
@@ -179,7 +179,7 @@ func (s *Store) RecordFinish(ctx context.Context, date string, won bool, guesses
 // PopularDays returns up to limit days with finished games, most played first.
 // Ties go to the later day.
 func (s *Store) PopularDays(ctx context.Context, limit int) ([]Day, error) {
-	query := `SELECT ` + dayColumns + ` FROM keyfordle.days
+	query := `SELECT ` + dayColumns + ` FROM keyforge_wordle.days
 		WHERE games_played > 0
 		ORDER BY games_played DESC, date DESC
 		LIMIT $1::integer`

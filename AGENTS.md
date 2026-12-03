@@ -1,4 +1,4 @@
-# keyfordle
+# keyforge-wordle
 
 Conventions for this repository.
 
@@ -11,21 +11,21 @@ CSS or the JS (README: Developing).
 
 ## Package layout
 
-| Path                | Role                                                   |
-| ------------------- | ------------------------------------------------------ |
-| `cmd/keyfordle`     | The Cloud Run entrypoint: load, connect, serve         |
-| `internal/cards`    | The embedded card pool: lookup, search, the daily pick |
-| `internal/catalog`  | Building the pool from keyforge-data (`mage cards`)    |
-| `internal/config`   | Reading `/secrets/config.json` and validating it       |
-| `internal/feedback` | Posting the feedback form to the Discord webhook       |
-| `internal/game`     | The rules: compare, replay, share text, player stats   |
-| `internal/localday` | The player's today from the `tz` time zone cookie      |
-| `internal/server`   | The routes, the guess check and the cross-origin check |
-| `internal/store`    | The Postgres queries                                   |
-| `internal/web`      | templ pages, view models and the embedded static files |
-| `theme/themes.json` | The keyforge.cards themes for `mage theme` (mklv-ui)   |
-| `uicheck`           | The browser checks of `mage ui:check` (own Go module)  |
-| `db/schema.hcl`     | The Atlas schema that CI applies to Supabase           |
+| Path                  | Role                                                   |
+| --------------------- | ------------------------------------------------------ |
+| `cmd/keyforge-wordle` | The Cloud Run entrypoint: load, connect, serve         |
+| `internal/cards`      | The embedded card pool: lookup, search, the daily pick |
+| `internal/catalog`    | Building the pool from keyforge-data (`mage cards`)    |
+| `internal/config`     | Reading `/secrets/config.json` and validating it       |
+| `internal/feedback`   | Posting the feedback form to the Discord webhook       |
+| `internal/game`       | The rules: compare, replay, share text, player stats   |
+| `internal/localday`   | The player's today from the `tz` time zone cookie      |
+| `internal/server`     | The routes, the guess check and the cross-origin check |
+| `internal/store`      | The Postgres queries                                   |
+| `internal/web`        | templ pages, view models and the embedded static files |
+| `theme/themes.json`   | The keyforge.cards themes for `mage theme` (mklv-ui)   |
+| `uicheck`             | The browser checks of `mage ui:check` (own Go module)  |
+| `db/schema.hcl`       | The Atlas schema that CI applies to Supabase           |
 
 ## Rules
 
@@ -72,5 +72,5 @@ survive. `internal/store` sets `pgx.QueryExecModeSimpleProtocol` and zeroes
 both caches. Do not remove those lines.
 
 Migrations run in CI, not at boot. CI finds `db/schema.hcl`, reads
-`DATABASE_URL_SESSION` from the `keyfordle-config` secret and runs
-`atlas schema apply` against the `keyfordle` schema. It refuses to drop.
+`DATABASE_URL_SESSION` from the `keyforge-wordle-config` secret and runs
+`atlas schema apply` against the `keyforge_wordle` schema. It refuses to drop.

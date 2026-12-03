@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/game"
+	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
 // CalendarView is one month of the day picker. Each cell is a day, and

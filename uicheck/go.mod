@@ -1,4 +1,4 @@
-module github.com/dmikalova/keyfordle/uicheck
+module github.com/dmikalova/keyforge-wordle/uicheck
 
 go 1.27
 

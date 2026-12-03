@@ -1,4 +1,4 @@
-module github.com/dmikalova/keyfordle
+module github.com/dmikalova/keyforge-wordle
 
 go 1.27.2
 

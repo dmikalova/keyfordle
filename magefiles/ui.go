@@ -34,8 +34,8 @@ func (UI) Check() error {
 		)
 	}
 
-	bin := "tmp/ui/keyfordle"
-	if err := sh.RunV("go", "build", "-o", bin, "./cmd/keyfordle"); err != nil {
+	bin := "tmp/ui/keyforge-wordle"
+	if err := sh.RunV("go", "build", "-o", bin, "./cmd/keyforge-wordle"); err != nil {
 		return err
 	}
 

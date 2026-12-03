@@ -282,7 +282,7 @@ func (c *checker) answer(day string) string {
 
 	var name string
 	c.must(conn.QueryRow(c.ctx,
-		`SELECT card_name FROM keyfordle.days WHERE date = $1`, day).Scan(&name))
+		`SELECT card_name FROM keyforge_wordle.days WHERE date = $1`, day).Scan(&name))
 
 	return name
 }

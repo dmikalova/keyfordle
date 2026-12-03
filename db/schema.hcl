@@ -1,10 +1,10 @@
-schema "keyfordle" {}
+schema "keyforge_wordle" {}
 
 // One row per UTC day: the day's card and the running totals of finished games.
 // The first request of the day inserts the row, so the day keeps its card even
 // if a later deploy changes the card pool.
 table "days" {
-  schema = schema.keyfordle
+  schema = schema.keyforge_wordle
 
   column "date" {
     type = date

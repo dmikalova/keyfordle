@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
-	"github.com/dmikalova/keyfordle/internal/feedback"
-	"github.com/dmikalova/keyfordle/internal/server"
-	"github.com/dmikalova/keyfordle/internal/store"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/feedback"
+	"github.com/dmikalova/keyforge-wordle/internal/server"
+	"github.com/dmikalova/keyforge-wordle/internal/store"
 )
 
 // fakeStore keeps days in memory with the same rules as the SQL.

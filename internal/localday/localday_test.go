@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/localday"
+	"github.com/dmikalova/keyforge-wordle/internal/localday"
 )
 
 func request(cookie string) *http.Request {

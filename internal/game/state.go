@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dmikalova/keyfordle/internal/cards"
+	"github.com/dmikalova/keyforge-wordle/internal/cards"
 )
 
 // MaxReplay bounds the guesses of one game. A player who continues may guess
