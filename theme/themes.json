@@ -16,97 +16,130 @@
     {
       "name": "brobnar",
       "label": "Brobnar",
-      "seed": "#b76229",
-      "accent": "#e8a92b"
+      "seed": "#b82a2c",
+      "secondary": "#e06938",
+      "tertiary": "#e9dbbb",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/crucibleclash/028.webp"
     },
     {
       "name": "dis",
       "label": "Dis",
-      "seed": "#ce2e74"
+      "seed": "#ae295a",
+      "secondary": "#494b4b",
+      "tertiary": "#dfc6cd",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/vaultmasters2026/040.webp"
     },
     {
       "name": "ekwidon",
       "label": "Ekwidon",
-      "seed": "#6fbaae",
-      "accent": "#b78f4b"
+      "seed": "#a0632f",
+      "secondary": "#b6242c",
+      "tertiary": "#bdcfbd",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/vaultmasters2025/001.webp"
     },
     {
       "name": "geistoid",
       "label": "Geistoid",
-      "seed": "#754d8f"
-    },
-    {
-      "name": "ironyx-rebels",
-      "label": "Ironyx Rebels",
-      "seed": "#86c441",
-      "accent": "#d21d43"
+      "seed": "#80468b",
+      "secondary": "#35224d",
+      "tertiary": "#c6b9c5",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/aemberskies/142.webp"
     },
     {
       "name": "keyraken",
       "label": "Keyraken",
-      "seed": "#324476",
-      "accent": "#573547"
+      "seed": "#c1a223",
+      "secondary": "#797a7a",
+      "tertiary": "#cbced2",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/menagerie/245.webp"
     },
     {
       "name": "logos",
       "label": "Logos",
-      "seed": "#17a2c5"
+      "seed": "#1394b7",
+      "secondary": "#c66c3b",
+      "tertiary": "#d8d6cc",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/vaultmasters2025/098.webp"
     },
     {
       "name": "mars",
       "label": "Mars",
-      "seed": "#8cbc44"
+      "seed": "#6a9a46",
+      "secondary": "#5f4394",
+      "tertiary": "#d5d3ca",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/aemberskies/218.webp"
     },
     {
       "name": "ouboros",
       "label": "Ouboros",
-      "seed": "#c1232d",
-      "accent": "#f99301"
+      "seed": "#822824",
+      "secondary": "#9ca1a3",
+      "tertiary": "#d1d2d2",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/draconianmeasures/148.webp"
     },
     {
       "name": "redemption",
       "label": "Redemption",
-      "seed": "#ca454b"
+      "seed": "#c5bb98",
+      "secondary": "#a5282c",
+      "tertiary": "#dad8cc",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/propheticvisions/120.webp"
     },
     {
       "name": "sanctum",
       "label": "Sanctum",
-      "seed": "#d5d173",
-      "accent": "#486aa2"
+      "seed": "#2e4f8e",
+      "secondary": "#397eab",
+      "tertiary": "#ddd9b3",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/menagerie/436.webp"
     },
     {
       "name": "saurian",
       "label": "Saurian",
-      "seed": "#4bb2bd"
+      "seed": "#2e958f",
+      "secondary": "#cdb14f",
+      "tertiary": "#dad6c2",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/crucibleclash/185.webp"
     },
     {
       "name": "shadows",
       "label": "Shadows",
-      "seed": "#393752"
+      "seed": "#413e5e",
+      "secondary": "#d7a948",
+      "tertiary": "#c8c4b6",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/vaultmasters2026/157.webp"
     },
     {
       "name": "skyborn",
       "label": "Skyborn",
-      "seed": "#6792ab",
-      "accent": "#b77c41"
+      "seed": "#215186",
+      "secondary": "#9e9a8c",
+      "tertiary": "#cbdae4",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/draconianmeasures/227.webp"
     },
     {
       "name": "star-alliance",
       "label": "Star Alliance",
-      "seed": "#df9132",
-      "accent": "#a13c2a"
+      "seed": "#cd8c34",
+      "secondary": "#3f5383",
+      "tertiary": "#d7d4cc",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/grimreminders/241.webp"
     },
     {
       "name": "unfathomable",
       "label": "Unfathomable",
-      "seed": "#363a5d",
-      "accent": "#96ced7"
+      "seed": "#383f69",
+      "secondary": "#b4739c",
+      "tertiary": "#bfd0d2",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/darktidings/336.webp"
     },
     {
       "name": "untamed",
       "label": "Untamed",
-      "seed": "#d46932",
-      "accent": "#1f7f58"
+      "seed": "#b4472c",
+      "secondary": "#33805b",
+      "tertiary": "#c2cfc7",
+      "source": "https://storage.googleapis.com/mklv-keyforge-cards-public/images/cards/vaultmasters2026/293.webp"
     }
   ],
   "emoji": {
@@ -115,5 +148,9 @@
   "out": {
     "css": "../internal/web/static/css/theme.css",
     "script": "../internal/web/static/js/theme.js"
-  }
+  },
+  "modes": [
+    "dark",
+    "light"
+  ]
 }

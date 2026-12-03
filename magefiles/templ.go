@@ -179,7 +179,7 @@ func Theme() error {
 	return sh.RunV(
 		"go",
 		"run",
-		"github.com/dmikalova/mklv-ui/cmd/mklv-theme@v0.2.0",
+		"github.com/dmikalova/mklv-ui/cmd/mklv-theme@v0.5.0",
 		"build",
 		"theme/themes.json",
 	)

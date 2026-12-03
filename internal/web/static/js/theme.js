@@ -4,13 +4,14 @@
     "cookie": "kf-theme",
     "domain": "keyforge.cards",
     "fallback": "default",
+    "mode": "dark",
+    "modes": ["dark", "light"],
     "themes": [
       ["default", "Default"],
       ["brobnar", "Brobnar"],
       ["dis", "Dis"],
       ["ekwidon", "Ekwidon"],
       ["geistoid", "Geistoid"],
-      ["ironyx-rebels", "Ironyx Rebels"],
       ["keyraken", "Keyraken"],
       ["logos", "Logos"],
       ["mars", "Mars"],
@@ -27,24 +28,17 @@
   };
   const root = document.documentElement;
   const known = new Set(cfg.themes.map((t) => t[0]));
-  const pattern = new RegExp("(?:^|; )" + cfg.cookie + "=([^;]*)");
+  const modes = new Set([...cfg.modes, "system"]);
+  const light = matchMedia("(prefers-color-scheme: light)");
+  const modeCookie = cfg.cookie + "-mode";
 
-  const get = () => {
-    const m = document.cookie.match(pattern);
-    return m && known.has(m[1]) ? m[1] : cfg.fallback;
+  const read = (name) => {
+    const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+    return m ? m[1] : "";
   };
 
-  const sync = (name) => {
-    root.dataset.theme = name;
-    for (const el of document.querySelectorAll("select[data-theme-picker]")) {
-      el.value = name;
-    }
-  };
-
-  const set = (name) => {
-    if (!known.has(name)) return;
-    let c = cfg.cookie + "=" + name +
-      "; Path=/; Max-Age=31536000; SameSite=Lax";
+  const write = (name, value) => {
+    let c = name + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Lax";
     const host = location.hostname;
     if (
       cfg.domain && (host === cfg.domain || host.endsWith("." + cfg.domain))
@@ -53,19 +47,68 @@
     }
     if (location.protocol === "https:") c += "; Secure";
     document.cookie = c;
-    sync(name);
+  };
+
+  const get = () => {
+    const name = read(cfg.cookie);
+    return known.has(name) ? name : cfg.fallback;
+  };
+
+  const getMode = () => {
+    const mode = read(modeCookie);
+    return modes.has(mode) ? mode : cfg.mode;
+  };
+
+  // resolve turns "system" into the reader's system mode, if the site has
+  // that mode.
+  const resolve = (mode) => {
+    if (mode !== "system") return mode;
+    const want = light.matches ? "light" : "dark";
+    return cfg.modes.includes(want) ? want : cfg.mode;
+  };
+
+  const sync = () => {
+    root.dataset.theme = get();
+    root.dataset.mode = resolve(getMode());
+    for (const el of document.querySelectorAll("select[data-theme-picker]")) {
+      el.value = root.dataset.theme;
+    }
+    for (const el of document.querySelectorAll("select[data-mode-picker]")) {
+      el.value = getMode();
+    }
+  };
+
+  const set = (name) => {
+    if (!known.has(name)) return;
+    write(cfg.cookie, name);
+    sync();
+  };
+
+  const setMode = (mode) => {
+    if (!modes.has(mode)) return;
+    write(modeCookie, mode);
+    sync();
   };
 
   root.dataset.theme = get();
+  root.dataset.mode = resolve(getMode());
+
+  const label = (mode) => mode[0].toUpperCase() + mode.slice(1);
 
   const bind = () => {
     for (const el of document.querySelectorAll("select[data-theme-picker]")) {
       if (el.options.length === 0) {
-        for (const [name, label] of cfg.themes) el.add(new Option(label, name));
+        for (const [name, text] of cfg.themes) el.add(new Option(text, name));
       }
-      el.value = root.dataset.theme;
       el.addEventListener("change", () => set(el.value));
     }
+    for (const el of document.querySelectorAll("select[data-mode-picker]")) {
+      if (el.options.length === 0) {
+        for (const mode of modes) el.add(new Option(label(mode), mode));
+      }
+      el.addEventListener("change", () => setMode(el.value));
+    }
+    sync();
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bind);
@@ -73,11 +116,19 @@
     bind();
   }
 
-  // Another site on the domain can change the cookie. Read it again when
-  // the reader comes back to this tab.
+  // Another site on the domain can change the cookies. Read them again
+  // when the reader comes back to this tab.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) sync(get());
+    if (!document.hidden) sync();
   });
+  light.addEventListener("change", sync);
 
-  globalThis.mklvTheme = { themes: cfg.themes, get, set };
+  globalThis.mklvTheme = {
+    themes: cfg.themes,
+    modes: [...modes],
+    get,
+    set,
+    getMode,
+    setMode,
+  };
 })();
