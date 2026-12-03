@@ -261,7 +261,7 @@ func header(feedback bool) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<header class=\"top\"><div class=\"brand\"><a class=\"home\" href=\"https://keyforge.cards\" title=\"keyforge.cards\"><img src=\"/favicon.svg\" alt=\"keyforge.cards\" width=\"28\" height=\"28\"></a> <a class=\"name\" href=\"/\">KeyFordle</a></div><nav class=\"actions\"><a class=\"button\" href=\"#how-to-play\" title=\"How to play\" aria-label=\"How to play\"><span class=\"mark\">?</span></a> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<header class=\"top\"><div class=\"brand\"><a class=\"home\" href=\"https://keyforge.cards\" title=\"keyforge.cards\" aria-label=\"keyforge.cards\"><svg class=\"logo\" viewBox=\"0 0 32 32\" width=\"28\" height=\"28\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"32\" height=\"32\" rx=\"7\" style=\"fill: var(--primary-container)\"></rect> <path d=\"M10.58 17.43L4.87 11.72L11.72 11.72L11.72 4.87L17.43 10.58L17.43 17.43L10.58 17.43M11.72 11.72L27.13 27.13M17.43 17.43L23.13 17.43M23.99 23.99L26.84 21.14\" style=\"fill: none; stroke: var(--on-primary-container)\" stroke-width=\"2.74\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></a> <a class=\"name\" href=\"/\">KeyFordle</a></div><nav class=\"actions\"><a class=\"button\" href=\"#how-to-play\" title=\"How to play\" aria-label=\"How to play\"><span class=\"mark\">?</span></a> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

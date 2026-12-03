@@ -289,6 +289,11 @@ func TestPage(t *testing.T) {
 		t.Error("the help text does not name local midnight")
 	}
 
+	if !strings.Contains(body, `style="fill: var(--primary-container)"`) ||
+		strings.Contains(body, `<img src="/favicon.svg"`) {
+		t.Error("the header key does not use the theme colors")
+	}
+
 	// A second load reads the stored card.
 	st.days["2026-11-25"].CardName = "Bear Flute"
 	get(h, "/", "")
