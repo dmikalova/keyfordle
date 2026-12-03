@@ -17,6 +17,8 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dmikalova/keyforge-data v1.20.4 h1:5jzIlL3C0taf5HGisR2yCVYsAYcOkcbbUjibpKSFgfY=
 github.com/dmikalova/keyforge-data v1.20.4/go.mod h1:TME8OeD0HtlEx5CK6IfjDW4dIHcOWc2C0eDxj1QwhNM=
+github.com/dmikalova/mklv-ui v0.9.0 h1:jQ/FEIrOtZJMYqWiZdTCNCCqACEkvHOILsSwI5aZKWs=
+github.com/dmikalova/mklv-ui v0.9.0/go.mod h1:HDiiOlF/+vB2vo2koz2XStaFtUpiBn+Ziqz1a2ohzwQ=
 github.com/dmikalova/project-standards v1.39.1 h1:GhgDO2+48uE1tx6fsyRdcOKlhRuf5ZLLAK3ekSiZrYA=
 github.com/dmikalova/project-standards v1.39.1/go.mod h1:xbTAyQG+X2mA6Nkv32D6lNDy0Fb7QYYfzqyJZPNYa9I=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=

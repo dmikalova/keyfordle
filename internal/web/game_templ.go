@@ -251,7 +251,7 @@ func GamePage(v PageView) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Base, v.PageURL()).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Canonical).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

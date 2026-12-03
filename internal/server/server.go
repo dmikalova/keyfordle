@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"github.com/dmikalova/mklv-ui/robots"
+	"github.com/dmikalova/mklv-ui/sitemap"
 	"github.com/dmikalova/project-standards/web/compress"
 	"github.com/starfederation/datastar-go/datastar"
 
@@ -118,7 +120,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /stats", s.handleStats)
 	mux.HandleFunc("POST /random", s.handleRandom)
 	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /robots.txt", handleRobots)
+	mux.Handle("GET /robots.txt", robots.Handler(robots.Sitemap(web.Origin+sitemap.Path)))
+
+	pages := sitemap.Handler(sitemap.Static(sitemap.URL{Loc: web.Origin + "/"}))
+	mux.Handle("GET "+sitemap.Path, pages)
+	mux.Handle("GET "+sitemap.PartPattern, pages)
 	mux.HandleFunc("GET /favicon.svg", staticFile("img/favicon.svg"))
 	mux.HandleFunc("GET /og.jpg", staticFile("img/og.jpg"))
 	mux.Handle("GET /static/", web.StaticHandler())
@@ -223,14 +229,14 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	st := game.State{}
 
 	v := web.PageView{
-		Base:     baseURL(r),
-		Day:      day,
-		Today:    today,
-		Feedback: s.feedback.Enabled(),
-		Game:     web.NewGameView(&st, target, day, 0, false),
-		Stats:    s.dayStats(ctx, day, today),
-		Popular:  s.popular(ctx, day, today),
-		Cal:      web.CalendarFor(day, today),
+		Canonical: web.Canonical(r.URL.Path, r.URL.Query()),
+		Day:       day,
+		Today:     today,
+		Feedback:  s.feedback.Enabled(),
+		Game:      web.NewGameView(&st, target, day, 0, false),
+		Stats:     s.dayStats(ctx, day, today),
+		Popular:   s.popular(ctx, day, today),
+		Cal:       web.CalendarFor(day, today),
 	}
 
 	// The page depends on the tz cookie and on the day's totals.
@@ -581,24 +587,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, c templ.Componen
 func (s *Server) fail(w http.ResponseWriter, what string, err error) {
 	s.log.Error(what, "error", err)
 	http.Error(w, "Something went wrong. Try again in a moment.", http.StatusInternalServerError)
-}
-
-// baseURL is the scheme and host the client used. Cloud Run ends TLS in
-// front of the service and says so in X-Forwarded-Proto.
-func baseURL(r *http.Request) string {
-	scheme := "https"
-	if p := r.Header.Get("X-Forwarded-Proto"); p != "" {
-		scheme = p
-	} else if r.TLS == nil && isLocal(r.Host) {
-		scheme = "http"
-	}
-
-	return scheme + "://" + r.Host
-}
-
-func isLocal(host string) bool {
-	return strings.HasPrefix(host, "localhost") || strings.HasPrefix(host, "127.0.0.1") ||
-		strings.HasPrefix(host, "[::1]")
 }
 
 // newRNG returns a generator seeded from crypto/rand.

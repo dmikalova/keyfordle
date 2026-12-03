@@ -8,7 +8,7 @@ import (
 
 // GamePage is the game of one day.
 templ GamePage(v PageView) {
-	@page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Base, v.PageURL()) {
+	@page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Canonical) {
 		<body>
 			@header(v.Feedback)
 			<main

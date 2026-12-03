@@ -2,7 +2,7 @@ package web
 
 // page is the HTML shell every page shares. The theme script runs before the
 // first paint, so it is not deferred.
-templ page(title, description, base, pageURL string) {
+templ page(title, description, canonical string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -10,13 +10,13 @@ templ page(title, description, base, pageURL string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title }</title>
 			<meta name="description" content={ description }/>
-			<link rel="canonical" href={ base + pageURL }/>
+			<link rel="canonical" href={ canonical }/>
 			<meta property="og:type" content="website"/>
 			<meta property="og:title" content={ title }/>
 			<meta property="og:description" content={ description }/>
 			<meta property="og:site_name" content="keyforge.cards"/>
-			<meta property="og:url" content={ base + pageURL }/>
-			<meta property="og:image" content={ base + "/og.jpg" }/>
+			<meta property="og:url" content={ canonical }/>
+			<meta property="og:image" content={ Origin + "/og.jpg" }/>
 			<meta property="og:image:type" content="image/jpeg"/>
 			<meta property="og:image:width" content="1200"/>
 			<meta property="og:image:height" content="630"/>
@@ -24,7 +24,7 @@ templ page(title, description, base, pageURL string) {
 			<meta name="twitter:card" content="summary_large_image"/>
 			<meta name="twitter:title" content={ title }/>
 			<meta name="twitter:description" content={ description }/>
-			<meta name="twitter:image" content={ base + "/og.jpg" }/>
+			<meta name="twitter:image" content={ Origin + "/og.jpg" }/>
 			<meta name="theme-color" content="#1a0f20"/>
 			<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
 			<link rel="preload" href="/static/font/TeutonFett-Regular.woff" as="font" type="font/woff" crossorigin/>

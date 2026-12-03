@@ -22,7 +22,7 @@ set catalogs of vex.
   Today is always shown, and it is off on the current day.
 - Move the day URL from `/?date=YYYY-MM-DD` to `/d/YYYY-MM-DD`. Send old day
   links to the home page.
-- Use the mklv-ui packages in place of the local copies: `static`, `robots`,
+- Use the mklv-ui packages in place of the local copies: `static`,
   `ratelimit`, `localday` with `tz.js`, `feedback`, and `icons`.
 - Replace the hard-coded won and lost colors with theme roles, so light mode
   looks right.

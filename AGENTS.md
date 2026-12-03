@@ -64,6 +64,21 @@ CSS or the JS (README: Developing).
   originals go to the private `mklv-keyforge-cards` bucket. A card whose
   image fails to load shows `internal/web/static/img/image-missing.svg`.
 
+## Search engines
+
+- `robots.txt` is the public policy of mklv-ui `robots`. It ends with the
+  `Sitemap:` line of this host.
+- `/sitemap.xml` comes from mklv-ui `sitemap`. It lists `/` only. It has no
+  `lastmod`, because the site knows no real content date. Do not add a fake
+  date.
+- Every HTML page has a canonical link from `web.Canonical`. The link is
+  `web.Origin`, the routed path, and the kept query parameters. Do not use
+  `r.Host`: a Cloud Run host must not leak into a page.
+- The canonical link keeps `date` only. It drops every other parameter, such
+  as `utm_source`, `fbclid` or `theme`. A `?date=` page is its own canonical
+  page. `/` stays `/`.
+- `og:url` uses the canonical value. A 404 page has no canonical link.
+
 ## Talking to Supabase
 
 The connection string is the transaction pooler on port 6543. That pooler
