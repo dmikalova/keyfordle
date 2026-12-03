@@ -3,6 +3,7 @@
   const cfg = {
     "cookie": "kf-theme",
     "domain": "keyforge.cards",
+    "favicon": "/static/img/favicon/",
     "fallback": "default",
     "mode": "dark",
     "modes": ["dark", "light"],
@@ -67,9 +68,21 @@
     return cfg.modes.includes(want) ? want : cfg.mode;
   };
 
+  // icon points the page's favicon at the theme and mode. The link is not
+  // parsed yet when the script first runs in the head, so bind calls it
+  // again.
+  const icon = () => {
+    const link = document.querySelector('link[rel~="icon"]');
+    if (!cfg.favicon || !link) return;
+    link.type = "image/svg+xml";
+    link.href = cfg.favicon + root.dataset.theme + "-" + root.dataset.mode +
+      ".svg";
+  };
+
   const sync = () => {
     root.dataset.theme = get();
     root.dataset.mode = resolve(getMode());
+    icon();
     for (const el of document.querySelectorAll("select[data-theme-picker]")) {
       el.value = root.dataset.theme;
     }

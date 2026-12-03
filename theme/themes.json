@@ -152,5 +152,11 @@
   "modes": [
     "dark",
     "light"
-  ]
+  ],
+  "favicon": {
+    "template": "favicon.svg",
+    "dir": "../internal/web/static/img/favicon",
+    "url": "/static/img/favicon/",
+    "default": "../internal/web/static/img/favicon.svg"
+  }
 }
