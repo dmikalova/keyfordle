@@ -114,6 +114,7 @@ func run(base, out, db string, w width) bool {
 	c.must(chromedp.Run(ctx, emulation.SetDeviceMetricsOverride(w.w, w.h, 2, w.mobile)))
 
 	c.localToday()
+	c.frame()
 
 	if db == "" {
 		c.live()
@@ -125,6 +126,7 @@ func run(base, out, db string, w width) bool {
 	c.lose()
 	c.stats()
 	c.calendar()
+	c.random()
 
 	return !c.failed
 }
@@ -386,11 +388,11 @@ func (c *checker) win() {
 // lose plays a past day: six misses, Continue, one more miss, then Show
 // answer.
 func (c *checker) lose() {
-	c.open("/?date=" + lossDay)
+	c.open("/d/" + lossDay)
 	c.eval(
 		`(() => { localStorage.removeItem('keyfordle_` + lossDay + `'); localStorage.removeItem('keyfordle_completed_` + lossDay + `'); return '' })()`,
 	)
-	c.open("/?date=" + lossDay)
+	c.open("/d/" + lossDay)
 
 	answer := c.answer(lossDay)
 	names := wrong(answer, 7)
@@ -441,26 +443,43 @@ func (c *checker) stats() {
 	got := c.text(".my-numbers")
 	c.expect("your stats", strings.HasPrefix(c.text(".my-numbers dd"), "2"), got)
 	c.shot("stats")
-	c.jsClick("#mystats [data-close]")
+	c.jsClick("#mystats [data-mk-close]")
 }
 
 // calendar opens the day picker and checks the played days' colors.
 func (c *checker) calendar() {
-	c.open("/?date=" + lossDay)
-	c.jsClick(".day-button")
+	c.open("/d/" + lossDay)
+	c.jsClick(".mk-datenav-pick")
 	c.wait(300 * time.Millisecond)
 	c.expect(
 		"the calendar opens",
-		c.eval(`String(document.querySelector('.calendar-pop').offsetParent !== null)`) == "true",
+		c.eval(
+			`String(document.getElementById('mk-calendar-pop').matches(':popover-open'))`,
+		) == "true",
 		"",
 	)
 	c.expect(
 		"the lost day is marked",
-		c.count(".cal-day.lost") >= 1,
-		strconv.Itoa(c.count(".cal-day.lost")),
+		c.count(`.mk-day[data-status="lost"]`) >= 1,
+		strconv.Itoa(c.count(`.mk-day[data-status="lost"]`)),
 	)
+	c.expect("the calendar has the legend", c.count(".mk-cal-legend .mk-swatch") == 3,
+		strconv.Itoa(c.count(".mk-cal-legend .mk-swatch")))
+
+	// The month buttons load the month before, with the status colors.
+	c.jsClick(`#mk-calendar [data-mk-cal-month]`)
+	c.waitFor(`document.querySelector('.mk-cal-title').textContent === 'May 2019'`)
 	c.noSideScroll("calendar")
 	c.shot("calendar")
+
+	// ← goes to the day before, and → comes back.
+	c.eval(`(() => { document.getElementById('mk-calendar-pop').hidePopover(); return '' })()`)
+	c.eval(
+		`(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); return '' })()`,
+	)
+	c.wait(1500 * time.Millisecond)
+	got := c.eval(`location.pathname`)
+	c.expect("← goes to the day before", got == "/d/2019-05-31", got)
 }
 
 // live checks a deployed site with one guess, which ends no game.
@@ -479,18 +498,25 @@ func (c *checker) live() {
 	c.shot("live-guess")
 	c.clear()
 
-	c.open("/?date=" + lossDay)
+	c.open("/d/" + lossDay)
 	c.expect(
 		"a past day",
 		strings.Contains(c.text(".day-line"), "(a past day)"),
 		c.text(".day-line"),
 	)
 
-	c.jsClick("#random-day")
+	c.random()
+}
+
+// random clicks Random in the date navigation: it goes to a past day.
+func (c *checker) random() {
+	c.open("/")
+	c.jsClick("[data-mk-random]")
 	c.wait(2 * time.Second)
 
-	u := c.eval(`location.search`)
-	c.expect("random day URL", strings.HasPrefix(u, "?date="), u)
+	u := c.eval(`location.pathname`)
+	c.expect("random day URL", strings.HasPrefix(u, "/d/"), u)
+	c.expect("the random day has a board", c.count(".row") >= 6, strconv.Itoa(c.count(".row")))
 }
 
 // localToday checks that the tz cookie picks the day.

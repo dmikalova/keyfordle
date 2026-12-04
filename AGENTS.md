@@ -17,13 +17,10 @@ CSS or the JS (README: Developing).
 | `internal/cards`      | The embedded card pool: lookup, search, the daily pick |
 | `internal/catalog`    | Building the pool from keyforge-data (`mage cards`)    |
 | `internal/config`     | Reading `/secrets/config.json` and validating it       |
-| `internal/feedback`   | Posting the feedback form to the Discord webhook       |
 | `internal/game`       | The rules: compare, replay, share text, player stats   |
-| `internal/localday`   | The player's today from the `tz` time zone cookie      |
 | `internal/server`     | The routes, the guess check and the cross-origin check |
 | `internal/store`      | The Postgres queries                                   |
 | `internal/web`        | templ pages, view models and the embedded static files |
-| `theme/themes.json`   | The keyforge.cards themes for `mage theme` (mklv-ui)   |
 | `uicheck`             | The browser checks of `mage ui:check` (own Go module)  |
 | `db/schema.hcl`       | The Atlas schema that CI applies to Supabase           |
 
@@ -40,7 +37,15 @@ CSS or the JS (README: Developing).
   counted game with `keyfordle_completed_<date>`. Do not rename a key or a
   field without a migration in `static/js/keyfordle.js`.
 - **Commit the generated templ code.** Run `mage templ` after editing a
-  `.templ` file. Run `mage theme` after editing `theme/themes.json`.
+  `.templ` file.
+- **The frame and the themes come from keyforge-ui and mklv-ui.** Do not
+  add a header, a footer, a dialog, a theme file or a calendar here.
+  `web.Site` gets them from `kfui.NewSite`. The date controls are
+  `layout.DateNavBar`. `keyfordle.js` sets the status hook of the calendar.
+  The feedback, the tz cookie (`tz.js` and `localday`), the static files and
+  the request limits are mklv-ui packages.
+- **Keep the KFStats credit.** The MIT License asks for it. It is in the
+  About dialog (`web.CreditKFStats`).
 - **The database decides who wins.** The day's card is claimed with an insert
   that does nothing on conflict, then read back. A finished game is one
   `UPDATE ... RETURNING`. Do not replace either with a read followed by a write.
@@ -71,12 +76,12 @@ CSS or the JS (README: Developing).
 - `/sitemap.xml` comes from mklv-ui `sitemap`. It lists `/` only. It has no
   `lastmod`, because the site knows no real content date. Do not add a fake
   date.
-- Every HTML page has a canonical link from `web.Canonical`. The link is
-  `web.Origin`, the routed path, and the kept query parameters. Do not use
-  `r.Host`: a Cloud Run host must not leak into a page.
-- The canonical link keeps `date` only. It drops every other parameter, such
-  as `utm_source`, `fbclid` or `theme`. A `?date=` page is its own canonical
-  page. `/` stays `/`.
+- Every game page has a canonical link: `web.Origin` and the routed path
+  (`PageView.Path`), with no query. Do not use `r.Host`: a Cloud Run host
+  must not leak into a page.
+- A day is `/d/YYYY-MM-DD`, and it is its own canonical page. `/` stays `/`.
+  An old `/?date=` link gets 301 to `/`. A day page has the date in its
+  title and description.
 - `og:url` uses the canonical value. A 404 page has no canonical link.
 
 ## Talking to Supabase

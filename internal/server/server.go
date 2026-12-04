@@ -23,15 +23,17 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"github.com/dmikalova/mklv-ui/feedback"
+	"github.com/dmikalova/mklv-ui/httpx"
+	"github.com/dmikalova/mklv-ui/layout"
+	"github.com/dmikalova/mklv-ui/localday"
 	"github.com/dmikalova/mklv-ui/robots"
 	"github.com/dmikalova/mklv-ui/sitemap"
 	"github.com/dmikalova/project-standards/web/compress"
 	"github.com/starfederation/datastar-go/datastar"
 
 	"github.com/dmikalova/keyforge-wordle/internal/cards"
-	"github.com/dmikalova/keyforge-wordle/internal/feedback"
 	"github.com/dmikalova/keyforge-wordle/internal/game"
-	"github.com/dmikalova/keyforge-wordle/internal/localday"
 	"github.com/dmikalova/keyforge-wordle/internal/store"
 	"github.com/dmikalova/keyforge-wordle/internal/web"
 )
@@ -102,10 +104,22 @@ func New(o Options) *Server {
 
 	fb := o.Feedback
 	if fb == nil {
-		fb = feedback.New("", log)
+		fb = Feedback("", log, now)
 	}
 
 	return &Server{pool: o.Pool, store: o.Store, log: log, now: now, feedback: fb}
+}
+
+// Feedback returns the handler of the feedback form. It posts each message
+// to the Discord webhook, with the day on the page. An empty webhook turns
+// the form off: the page has no Feedback item, and a post gets 503.
+func Feedback(webhook string, log *slog.Logger, now func() time.Time) *feedback.Handler {
+	return feedback.New(feedback.Config{
+		Site:     "keyfordle.keyforge.cards",
+		Sender:   feedback.NewDiscord(webhook),
+		Describe: feedback.Day("Day", "date", now),
+		Logger:   log,
+	})
 }
 
 // Handler returns the routed handler. Cross-origin protection rejects a POST
@@ -113,20 +127,30 @@ func New(o Options) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /{$}", s.handlePage)
+	mux.HandleFunc("GET /{$}", s.handleHome)
+	mux.HandleFunc("GET /d/{date}", s.handleDay)
 	mux.HandleFunc("POST /guess", s.handleGuess)
 	mux.HandleFunc("GET /search", s.handleSearch)
-	mux.HandleFunc("GET /calendar", s.handleCalendar)
+	// The month buttons of the calendar. The month depends on the tz cookie.
+	months := layout.MonthHandler(
+		func(r *http.Request) layout.CalendarHooks { return web.CalendarHooks(s.today(r)) },
+		s.today,
+	)
+	mux.HandleFunc("GET /calendar", func(w http.ResponseWriter, r *http.Request) {
+		varyByZone(w)
+		months.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("POST /stats", s.handleStats)
 	mux.HandleFunc("POST /random", s.handleRandom)
+	mux.HandleFunc("GET /random", s.handleRandomLink)
 	mux.HandleFunc("GET /health", s.handleHealth)
 	mux.Handle("GET /robots.txt", robots.Handler(robots.Sitemap(web.Origin+sitemap.Path)))
 
 	pages := sitemap.Handler(sitemap.Static(sitemap.URL{Loc: web.Origin + "/"}))
 	mux.Handle("GET "+sitemap.Path, pages)
 	mux.Handle("GET "+sitemap.PartPattern, pages)
-	mux.HandleFunc("GET /favicon.svg", staticFile("img/favicon.svg"))
-	mux.HandleFunc("GET /og.jpg", staticFile("img/og.jpg"))
+	mux.Handle("GET /favicon.svg", web.FaviconHandler())
+	mux.Handle("GET /og.jpg", web.OGHandler())
 	mux.Handle("GET /static/", web.StaticHandler())
 	// The React page served its images under /assets/.
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -141,11 +165,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/decks/public/keyfordle_days/{$}", s.handlePopularDays)
 	mux.HandleFunc("GET /api/feedback", s.handleFeedbackStatus)
 	mux.Handle("POST /api/feedback", s.feedback)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+	apiNotFound := func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "Not found")
-	})
+	}
+	mux.HandleFunc("GET /api/", apiNotFound)
+	mux.HandleFunc("POST /api/", apiNotFound)
+	// Every other path gets the 404 page in the page shell.
+	mux.Handle("GET /", web.NotFoundHandler(s.feedback.Enabled()))
 
-	return limit(compress.Wrap(http.NewCrossOriginProtection().Handler(mux), compress.Default))
+	// The upstream API paths end in a slash, so TrimSlash keeps /api/.
+	h := httpx.Headers(httpx.TrimSlash(http.NewCrossOriginProtection().Handler(mux), "/api/"))
+
+	return limit(compress.Wrap(h, compress.Default))
 }
 
 // handleHealth is liveness only. It does not touch the database, so a database
@@ -179,7 +210,7 @@ func (s *Server) dayOf(r *http.Request, requested string) (time.Time, error) {
 	}
 
 	day, err := time.Parse(dateLayout, requested)
-	if err != nil || day.Before(web.FirstDay) || day.After(localday.Latest(s.now())) {
+	if err != nil || !localday.Playable(day, web.FirstDay, s.now()) {
 		return time.Time{}, errBadDay
 	}
 
@@ -205,17 +236,36 @@ func (s *Server) claimDay(ctx context.Context, day time.Time) (cards.Card, error
 	return card, nil
 }
 
-// handlePage serves the game of ?date=, or of the player's today. A bad or
-// future date goes to today. The page shows an empty board; the page script
-// sends the saved guesses, and the guess route fills the board.
-func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
-	day, err := s.dayOf(r, r.URL.Query().Get("date"))
-	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+// handleHome serves the game of the player's today. An old day link,
+// /?date=YYYY-MM-DD, goes to the home page.
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("date") {
+		http.Redirect(w, r, "/", http.StatusMovedPermanently)
 
 		return
 	}
 
+	s.servePage(w, r, s.today(r), "/")
+}
+
+// handleDay serves the game of /d/YYYY-MM-DD. A bad day, or a day that has
+// not started anywhere, gets the 404 page.
+func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
+	date := r.PathValue("date")
+
+	day, err := s.dayOf(r, date)
+	if err != nil {
+		web.NotFoundHandler(s.feedback.Enabled()).ServeHTTP(w, r)
+
+		return
+	}
+
+	s.servePage(w, r, day, "/d/"+day.Format(dateLayout))
+}
+
+// servePage serves the game of a day. The page shows an empty board. The
+// page script sends the saved guesses, and the guess route fills the board.
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, day time.Time, path string) {
 	ctx := r.Context()
 
 	target, err := s.claimDay(ctx, day)
@@ -229,14 +279,14 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	st := game.State{}
 
 	v := web.PageView{
-		Canonical: web.Canonical(r.URL.Path, r.URL.Query()),
-		Day:       day,
-		Today:     today,
-		Feedback:  s.feedback.Enabled(),
-		Game:      web.NewGameView(&st, target, day, 0, false),
-		Stats:     s.dayStats(ctx, day, today),
-		Popular:   s.popular(ctx, day, today),
-		Cal:       web.CalendarFor(day, today),
+		Path:     path,
+		Day:      day,
+		Today:    today,
+		Feedback: s.feedback.Enabled(),
+		Game:     web.NewGameView(&st, target, day, 0, false),
+		Stats:    s.dayStats(ctx, day, today),
+		Popular:  s.popular(ctx, day, today),
+		Cal:      web.CalendarFor(day, today),
 	}
 
 	// The page depends on the tz cookie and on the day's totals.
@@ -427,20 +477,6 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	s.patch(datastar.NewSSE(w, r), web.Results(out))
 }
 
-// handleCalendar answers the day picker's month buttons with that month.
-func (s *Server) handleCalendar(w http.ResponseWriter, r *http.Request) {
-	today := s.today(r)
-	cal := web.CalendarFor(time.Time{}, today)
-
-	if year, month, ok := web.ParseMonth(r.URL.Query().Get("month")); ok {
-		selected, _ := time.Parse(dateLayout, r.URL.Query().Get("day"))
-		cal = web.NewCalendar(year, month, selected, today)
-	}
-
-	varyByZone(w)
-	s.patch(datastar.NewSSE(w, r), web.Calendar(cal))
-}
-
 // playedSignals are the signals that Your stats and Random day send: the
 // day on the page and every game saved in the browser.
 type playedSignals struct {
@@ -483,7 +519,8 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("patch the signals", "error", err)
 	}
 
-	if err := sse.ExecuteScript(`document.getElementById("mystats").showModal()`); err != nil {
+	// mklvUI.open closes the other dialogs and the menu first.
+	if err := sse.ExecuteScript(`mklvUI.open("mystats")`); err != nil {
 		s.log.Warn("open the stats", "error", err)
 	}
 }
@@ -502,11 +539,22 @@ func (s *Server) handleRandom(w http.ResponseWriter, r *http.Request) {
 		current = today
 	}
 
-	day := game.RandomDay(web.FirstDay, today, current, in.Played, newRNG())
+	day := game.RandomDay(web.FirstDay, today.AddDate(0, 0, -1), current, in.Played, newRNG())
 
 	if err := datastar.NewSSE(w, r).Redirect(web.DayURL(day, today)); err != nil {
 		s.log.Warn("go to a random day", "error", err)
 	}
+}
+
+// handleRandomLink is the Random link without the page script: a random past
+// day. With the script, the link posts the saved games to /random instead.
+func (s *Server) handleRandomLink(w http.ResponseWriter, r *http.Request) {
+	today := s.today(r)
+	day := game.RandomDay(web.FirstDay, today.AddDate(0, 0, -1), today, nil, newRNG())
+
+	varyByZone(w)
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, web.DayURL(day, today), http.StatusSeeOther)
 }
 
 func (s *Server) handleCardSearch(w http.ResponseWriter, r *http.Request) {
@@ -598,15 +646,6 @@ func newRNG() *rand.Rand {
 	return rand.New(
 		rand.NewPCG(binary.LittleEndian.Uint64(seed[:8]), binary.LittleEndian.Uint64(seed[8:])),
 	)
-}
-
-// staticFile serves one embedded file at a fixed path, such as the favicon
-// that every keyforge.cards site shares.
-func staticFile(name string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-		http.ServeFileFS(w, r, web.Static, name)
-	}
 }
 
 // writeJSON writes v. API answers are never cached.

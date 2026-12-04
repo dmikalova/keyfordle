@@ -2,20 +2,14 @@ package server
 
 import (
 	"net/http"
-	"slices"
 
-	"github.com/dmikalova/project-standards/web/ratelimit"
+	"github.com/dmikalova/mklv-ui/ratelimit"
 )
 
-// limits are the per-IP request limits (project-standards ADR 0010). The static files and the favicon are exempt.
-var limits = ratelimit.Config{
-	PerSecond: ratelimit.Default.PerSecond,
-	Burst:     ratelimit.Default.Burst,
-	PerHour:   ratelimit.Default.PerHour,
-	Exempt:    slices.Concat(ratelimit.Default.Exempt, []string{"/static/", "/favicon", "/og.jpg"}),
-}
+// limits are the per-IP request limits of mklv-ui: the project-standards
+// limits, with the shared exempt paths, such as the static files, the
+// favicon and the link preview image.
+var limits = ratelimit.Config()
 
 // limit puts h behind the per-IP request limits.
-func limit(h http.Handler) http.Handler {
-	return ratelimit.Wrap(h, limits)
-}
+func limit(h http.Handler) http.Handler { return ratelimit.Wrap(h) }

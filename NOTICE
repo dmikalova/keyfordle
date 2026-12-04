@@ -37,7 +37,7 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 
 This product includes Datastar v1.0.5 (https://github.com/starfederation/datastar),
-vendored as internal/web/static/js/datastar.js, licensed under the MIT License.
+served from the shared copy of mklv-ui, licensed under the MIT License.
 The Datastar license follows.
 
 --------------------------------------------------------------------------------

@@ -19,7 +19,7 @@ func TestDayNav(t *testing.T) {
 	today := day("2026-11-25")
 
 	v := PageView{Day: today, Today: today}
-	if v.Next() != "" || v.Prev() != "/?date=2026-11-24" || v.PageURL() != "/" ||
+	if v.Next() != "" || v.Prev() != "/d/2026-11-24" || v.PageURL() != "/" ||
 		v.DayLine() != "Wednesday, November 25, 2026" {
 		t.Errorf(
 			"today: next %q prev %q url %q line %q",

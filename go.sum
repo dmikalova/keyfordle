@@ -2,6 +2,8 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/CAFxX/httpcompression v0.0.9 h1:0ue2X8dOLEpxTm8tt+OdHcgA+gbDge0OqFQWGKSqgrg=
 github.com/CAFxX/httpcompression v0.0.9/go.mod h1:XX8oPZA+4IDcfZ0A71Hz0mZsv/YJOgYygkFhizVPilM=
+github.com/Nadim147c/material/v3 v3.1.2 h1:y9Yg9Hwr6IXduKUwD/7ST2QImy2Rqn6ZmpVKbv7Q+DU=
+github.com/Nadim147c/material/v3 v3.1.2/go.mod h1:ThN+dRdC+CDN2qXSGMn32KqtcXwYtb/trDM82cdZI6g=
 github.com/a-h/parse v0.0.42 h1:OUb8soeTG5+mRWieRyS/OyNU7Xl0+4wr4kPKKPa/WUQ=
 github.com/a-h/parse v0.0.42/go.mod h1:X9OHJ1IjgakwZoDSoHYhdtKKD0zXZ2agpoIztPAA95w=
 github.com/a-h/templ v0.3.1118 h1:rZv90g1xVb7ieNz4j5WK6yQePZfsg7j7fVvP8qVmeJI=
@@ -17,8 +19,10 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dmikalova/keyforge-data v1.20.4 h1:5jzIlL3C0taf5HGisR2yCVYsAYcOkcbbUjibpKSFgfY=
 github.com/dmikalova/keyforge-data v1.20.4/go.mod h1:TME8OeD0HtlEx5CK6IfjDW4dIHcOWc2C0eDxj1QwhNM=
-github.com/dmikalova/mklv-ui v0.9.0 h1:jQ/FEIrOtZJMYqWiZdTCNCCqACEkvHOILsSwI5aZKWs=
-github.com/dmikalova/mklv-ui v0.9.0/go.mod h1:HDiiOlF/+vB2vo2koz2XStaFtUpiBn+Ziqz1a2ohzwQ=
+github.com/dmikalova/keyforge-ui v0.2.0 h1:RVuj9gEtZUZvj9TEAIxwYhcxYtXvOWCQrwu7dC96zt4=
+github.com/dmikalova/keyforge-ui v0.2.0/go.mod h1:o0X0eUKHEuWmn2fVq/tN09UdPNbtdGAtL1OS17lH8xs=
+github.com/dmikalova/mklv-ui v0.13.1 h1:YTNLt5Ivx/JJGnWDH4sUsGDC1+Zwng+dXkNUI4SafTw=
+github.com/dmikalova/mklv-ui v0.13.1/go.mod h1:HDiiOlF/+vB2vo2koz2XStaFtUpiBn+Ziqz1a2ohzwQ=
 github.com/dmikalova/project-standards v1.39.1 h1:GhgDO2+48uE1tx6fsyRdcOKlhRuf5ZLLAK3ekSiZrYA=
 github.com/dmikalova/project-standards v1.39.1/go.mod h1:xbTAyQG+X2mA6Nkv32D6lNDy0Fb7QYYfzqyJZPNYa9I=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=

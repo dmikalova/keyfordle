@@ -172,15 +172,3 @@ func split(src []byte) ([]string, []byte, error) {
 
 	return imports, buf.Bytes(), nil
 }
-
-// Theme builds the theme files from theme/themes.json, a copy of the
-// keyforge.cards themes, with mklv-ui.
-func Theme() error {
-	return sh.RunV(
-		"go",
-		"run",
-		"github.com/dmikalova/mklv-ui/cmd/mklv-theme@v0.6.0",
-		"build",
-		"theme/themes.json",
-	)
-}

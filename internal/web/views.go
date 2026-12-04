@@ -3,10 +3,11 @@ package web
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
-	"slices"
 	"strconv"
 	"time"
+
+	"github.com/a-h/templ"
+	"github.com/dmikalova/mklv-ui/layout"
 
 	"github.com/dmikalova/keyforge-wordle/internal/cards"
 	"github.com/dmikalova/keyforge-wordle/internal/game"
@@ -16,44 +17,44 @@ import (
 // and the share image use it, so a Cloud Run host never leaks into a page.
 const Origin = "https://keyfordle.keyforge.cards"
 
-// canonicalParams are the query parameters that pick the content of a page.
-// Canonical drops every other parameter, such as utm_source or fbclid.
-var canonicalParams = []string{"date"}
-
-// Canonical returns the canonical URL of a page: Origin, the routed path and
-// the query parameters of canonicalParams, sorted by name.
-func Canonical(path string, q url.Values) string {
-	kept := url.Values{}
-
-	for name, values := range q {
-		if slices.Contains(canonicalParams, name) {
-			kept[name] = values
-		}
-	}
-
-	if len(kept) == 0 {
-		return Origin + path
-	}
-
-	return Origin + path + "?" + kept.Encode()
-}
-
 // FirstDay is KeyForge's release, the earliest day a player can pick.
 var FirstDay = time.Date(2018, time.November, 15, 0, 0, 0, 0, time.UTC)
 
 // PageView is the game page of one day.
 type PageView struct {
-	// Canonical is the canonical URL of the page, from Canonical.
-	Canonical string
+	// Path is the routed path of the page: "/" or "/d/YYYY-MM-DD". The
+	// canonical link is Origin and Path, without the query.
+	Path string
 	// Day is the day on the page. Today is the player's today.
 	Day   time.Time
 	Today time.Time
-	// Feedback shows the feedback button.
+	// Feedback shows the feedback form.
 	Feedback bool
 	Game     GameView
 	Stats    DayStats
 	Popular  []PopularDay
-	Cal      CalendarView
+	Cal      layout.Calendar
+}
+
+// Home reports whether the page is the home page, not a /d/ page.
+func (v PageView) Home() bool { return v.Path == "/" }
+
+// Nav is the date navigation of the page.
+func (v PageView) Nav() layout.DateNav {
+	return layout.DateNav{
+		Label:       v.Label(),
+		Prev:        v.Prev(),
+		Next:        v.Next(),
+		Today:       "/",
+		IsToday:     v.IsToday(),
+		Random:      "/random",
+		RandomLabel: "Random day that you have not played",
+		RandomAttrs: templ.Attributes{
+			"data-on:click__prevent": "$played = keyfordle.played(); @post('/random')",
+		},
+		Calendar: v.Cal,
+		Legend:   legend,
+	}
 }
 
 // ID is the day as YYYY-MM-DD.
@@ -97,13 +98,13 @@ func (v PageView) DayLine() string {
 // PageURL is the address of the day on the page: "/" for today.
 func (v PageView) PageURL() string { return DayURL(v.Day, v.Today) }
 
-// DayURL is the address of a day's game: "/" for today, else "/?date=".
+// DayURL is the address of a day's game: "/" for today, else "/d/".
 func DayURL(day, today time.Time) string {
 	if day.Equal(today) {
 		return "/"
 	}
 
-	return "/?date=" + day.Format(game.DateLayout)
+	return "/d/" + day.Format(game.DateLayout)
 }
 
 // DayStats are the totals of one day's finished games.
@@ -428,11 +429,6 @@ func js(v any) string {
 
 // pickExpr picks a search result.
 func pickExpr(name string) string { return "$pick = " + js(name) + "; $query = " + js(name) }
-
-// statusExpr is true when the day's saved game has the status.
-func statusExpr(day, status string) string {
-	return "keyfordle.status(" + js(day) + ") === " + js(status)
-}
 
 // ImageMissing is the picture of a card whose image is not uploaded yet.
 const ImageMissing = "/static/img/image-missing.svg"

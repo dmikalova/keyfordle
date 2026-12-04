@@ -39,12 +39,14 @@ count, and what it takes to add those cards.
 | Route                                               | Purpose                                     |
 | --------------------------------------------------- | ------------------------------------------- |
 | `GET /`                                             | Today's game                                |
-| `GET /?date=YYYY-MM-DD`                             | The game of a day                           |
+| `GET /d/YYYY-MM-DD`                                 | The game of a day                           |
+| `GET /?date=YYYY-MM-DD`                             | An old day link: 301 to `/`                 |
 | `POST /guess`                                       | Check a guess, or replay a game (SSE)       |
 | `GET /search`                                       | The search results (SSE)                    |
-| `GET /calendar`                                     | One month of the day picker (SSE)           |
+| `GET /calendar?month=YYYY-MM`                       | One month of the day picker (HTML)          |
 | `POST /stats`                                       | The player's own results (SSE)              |
-| `POST /random`                                      | Go to a random day not played (SSE)         |
+| `POST /random`                                      | Go to a past day not played (SSE)           |
+| `GET /random`                                       | Go to a random past day, without the script |
 | `POST /api/feedback`                                | Post the feedback form to Discord           |
 | `GET /api/decks/public/card_search/?search=&limit=` | Cards whose name matches, as upstream's API |
 | `GET /api/decks/public/keyfordle_days/`             | The most played days, as upstream's API     |
@@ -60,8 +62,10 @@ browser, or let any client count a game.
 ```sh
 mage ci:fix && mage ci:check # must print ALL GREEN
 mage templ                   # after editing a .templ file
-mage theme                   # after editing theme/themes.json
 ```
+
+The page frame (the header, the menu, the dialogs and the date controls) and
+the themes come from mklv-ui and keyforge-ui.
 
 Run it against a local Postgres. Apply `db/schema.hcl` with Atlas first, then
 write a config file:

@@ -3,137 +3,50 @@ package web
 import (
 	"strconv"
 
+	"github.com/dmikalova/mklv-ui/icons"
+
 	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
-// GamePage is the game of one day.
+// GamePage is the game of one day. The date navigation is in the header,
+// and the rules are in the Help dialog.
 templ GamePage(v PageView) {
-	@page("KeyFordle - Daily Card Guessing Game", "Guess the KeyForge card of the day! A Wordle-style game for KeyForge cards.", v.Canonical) {
-		<body>
-			@header(v.Feedback)
-			<main
-				id="play"
-				data-today={ v.Today.Format(game.DateLayout) }
-				data-signals={ stateExpr(v) }
-				data-effect="keyfordle.save($date, $_save, $recorded)"
-				data-init="$guesses.length > 0 && @post('/guess')"
-			>
-				<div class="intro">
-					<h1 class="heading">KeyFordle</h1>
-					<p>Guess the KeyForge card of the day! You have { strconv.Itoa(game.MaxGuesses) } tries.</p>
-				</div>
-				@dayNav(v)
-				<p class="day-line">{ v.DayLine() }</p>
-				if len(v.Popular) > 0 {
-					<p class="popular">
-						<span>Most played:</span>
-						for _, d := range v.Popular {
-							<a class={ "chip", templ.KV("current", d.Current) } href={ templ.SafeURL(d.URL) }>{ d.Label } · { strconv.Itoa(d.Plays) }</a>
-						}
-					</p>
-				}
-				@Stats(v.Stats)
-				@search()
-				@Game(v.Game)
-				@howToPlay()
-			</main>
-			<dialog id="mystats" class="zoom" aria-label="Your stats">
-				<div class="zoom-card stats-card">
-					<button type="button" class="zoom-close" aria-label="Close" data-close>
-						@closeIcon()
-					</button>
-					<div id="mystats-body"></div>
-				</div>
-			</dialog>
-			<dialog id="zoom" class="zoom card-zoom">
-				<img src="" alt=""/>
-			</dialog>
-			if v.Feedback {
-				@feedbackDialog(v.ID())
-			}
-			@footer()
-		</body>
-	}
-}
-
-templ dayNav(v PageView) {
-	<div class="daynav">
-		if v.Prev() != "" {
-			<a class="arrow" href={ templ.SafeURL(v.Prev()) } aria-label="Previous day">‹</a>
-		} else {
-			<span class="arrow disabled" aria-hidden="true">‹</span>
-		}
-		<div class="daypick" data-on:click__outside="$_cal = false" data-on:keydown__window="evt.key === 'Escape' && ($_cal = false)">
-			<button type="button" class="day-button" aria-haspopup="dialog" data-on:click="$_cal = !$_cal">
-				@calendarIcon()
-				<span>{ v.Label() }</span>
-			</button>
-			<div class="calendar-pop" role="dialog" aria-label="Pick a day" style="display: none" data-show="$_cal">
-				@Calendar(v.Cal)
+	@page(v) {
+		<main
+			id="play"
+			data-today={ v.Today.Format(game.DateLayout) }
+			data-signals={ stateExpr(v) }
+			data-effect="keyfordle.save($date, $_save, $recorded)"
+			data-init="$guesses.length > 0 && @post('/guess')"
+		>
+			<div class="intro">
+				<h1 class="heading">KeyFordle</h1>
+				<p>Guess the KeyForge card of the day! You have { strconv.Itoa(game.MaxGuesses) } tries.</p>
 			</div>
-		</div>
-		if v.Next() != "" {
-			<a class="arrow" href={ templ.SafeURL(v.Next()) } aria-label="Next day">›</a>
-		} else {
-			<span class="arrow disabled" aria-hidden="true">›</span>
-		}
-		if !v.IsToday() {
-			<a class="button primary" href="/">Today</a>
-		}
-		<button type="button" id="random-day" title="Go to a random day you have not played" data-on:click="$played = keyfordle.played(); @post('/random')">
-			@shuffleIcon()
-			<span>Random day</span>
-		</button>
-		<button type="button" id="stats-open" data-on:click="$played = keyfordle.played(); @post('/stats')">
-			@chartIcon()
-			<span>Your stats</span>
-		</button>
-	</div>
-}
-
-// Calendar is one month of the day picker. The month buttons and pickers
-// fetch another month from the server, which patches this element.
-templ Calendar(c CalendarView) {
-	<div id="calendar" class="calendar">
-		<div class="cal-head">
-			<button type="button" class="cal-step" aria-label="Previous month" disabled?={ c.Prev == "" } data-on:click={ calendarGetExpr(c.Prev) }>‹</button>
-			<select id="cal-month" aria-label="Month" data-on:change={ calendarPickExpr(c.Selected) }>
-				for _, m := range Months {
-					<option value={ monthValue(m) } selected?={ m == c.Month }>{ m.String() }</option>
-				}
-			</select>
-			<select id="cal-year" aria-label="Year" data-on:change={ calendarPickExpr(c.Selected) }>
-				for _, y := range c.Years {
-					<option value={ strconv.Itoa(y) } selected?={ y == c.Year }>{ strconv.Itoa(y) }</option>
-				}
-			</select>
-			<button type="button" class="cal-step" aria-label="Next month" disabled?={ c.Next == "" } data-on:click={ calendarGetExpr(c.Next) }>›</button>
-		</div>
-		<div class="cal-grid">
-			for _, d := range []string{"S", "M", "T", "W", "T", "F", "S"} {
-				<span class="cal-label">{ d }</span>
-			}
-			for _, w := range c.Weeks {
-				for _, d := range w {
-					switch {
-						case d.Blank:
-							<span class="cal-day blank"></span>
-						case d.Disabled:
-							<span class="cal-day disabled">{ strconv.Itoa(d.Date.Day()) }</span>
-						default:
-							<a
-								class={ "cal-day", templ.KV("selected", d.Date.Equal(c.Selected)), templ.KV("today", d.Date.Equal(c.Today)) }
-								href={ templ.SafeURL(dayLink(d, c.Today)) }
-								data-class:won={ statusExpr(d.ID(), "won") }
-								data-class:lost={ statusExpr(d.ID(), "lost") }
-								data-class:playing={ statusExpr(d.ID(), "playing") }
-							>{ strconv.Itoa(d.Date.Day()) }</a>
+			<p class="day-line">{ v.DayLine() }</p>
+			if len(v.Popular) > 0 {
+				<p class="popular">
+					<span>Most played:</span>
+					for _, d := range v.Popular {
+						<a class={ "chip", templ.KV("current", d.Current) } href={ templ.SafeURL(d.URL) }>{ d.Label } · { strconv.Itoa(d.Plays) }</a>
 					}
-				}
+				</p>
 			}
-		</div>
-		<p class="cal-legend"><span class="swatch won"></span> found <span class="swatch lost"></span> missed <span class="swatch playing"></span> in progress</p>
-	</div>
+			@Stats(v.Stats)
+			@search()
+			@Game(v.Game)
+		</main>
+		<dialog id="mystats" class="mk-dialog stats-dialog" aria-labelledby="mystats-title">
+			<div class="mk-dialog-head">
+				<h2 id="mystats-title">Your stats</h2>
+				<button type="button" class="mk-icon-btn mk-close" data-mk-close aria-label="Close" title="Close (Esc)">
+					@icons.Close(icons.Size(16))
+				</button>
+			</div>
+			<div id="mystats-body" class="mk-dialog-body"></div>
+		</dialog>
+		<dialog id="zoom" class="zoom card-zoom"></dialog>
+	}
 }
 
 // Stats are the totals of the day's finished games. They show once a game
@@ -156,7 +69,7 @@ templ Stats(s DayStats) {
 templ search() {
 	<div class="search" data-on:click__outside="$_open = false">
 		<div class="search-box">
-			@searchIcon()
+			@icons.Search(icons.Class("search-icon"))
 			<input
 				id="search"
 				type="text"
@@ -242,7 +155,7 @@ templ Game(g GameView) {
 				<p>The card was: <strong>{ g.Answer }</strong></p>
 				<p class="tries">{ g.Tries() }</p>
 				<button type="button" class="share" data-share={ g.Share } data-on:click="keyfordle.share(el)">
-					@copyIcon()
+					@icons.Copy(icons.Class("icon"))
 					<span class="share-label">Share Result</span>
 				</button>
 			</div>
@@ -290,29 +203,9 @@ templ row(r RowView) {
 	</div>
 }
 
-templ howToPlay() {
-	<section id="how-to-play" class="howto">
-		<h2>How to play</h2>
-		<p>
-			Find today's card in { strconv.Itoa(game.MaxGuesses) } guesses. Each guess shows how <strong>your guess</strong> compares to today's card. A new card comes at midnight, your local time.
-		</p>
-		<ul>
-			<li><span class="key hit">@hintIcon("check")</span><span>Same as today's card.</span></li>
-			<li><span class="key close">@hintIcon("up")</span><span>Close. Your guess is higher, rarer, or from a newer set. Today's card is lower, less rare, or older.</span></li>
-			<li><span class="key close">@hintIcon("down")</span><span>Close. Your guess is lower, less rare, or from an older set. Today's card is higher, rarer, or newer.</span></li>
-			<li><span class="key miss"></span><span>Different from today's card.</span></li>
-			<li>
-				<span class="key-letters"><span class="letter correct">A</span><span class="letter present">B</span><span class="letter absent">C</span></span>
-				<span>Name letters: green is in the right spot, yellow is elsewhere in the name, red is not in the name.</span>
-			</li>
-		</ul>
-	</section>
-}
-
 // StatsBody is the player's own results, for the stats dialog.
 templ StatsBody(v StatsView) {
-	<div id="mystats-body">
-		<h2>Your stats</h2>
+	<div id="mystats-body" class="mk-dialog-body">
 		<dl class="my-numbers">
 			<div><dd>{ strconv.Itoa(v.Stats.Played) }</dd><dt>Played</dt></div>
 			<div><dd>{ strconv.Itoa(v.WinPercent()) }</dd><dt>Win %</dt></div>
@@ -334,19 +227,3 @@ templ StatsBody(v StatsView) {
 	</div>
 }
 
-templ feedbackDialog(date string) {
-	<dialog id="feedback" class="zoom feedback">
-		<form id="feedback-form" class="zoom-card feedback-card" data-date={ date }>
-			<button type="button" class="zoom-close" aria-label="Close" data-close>
-				@closeIcon()
-			</button>
-			<h2>Feedback</h2>
-			<p class="feedback-help">Report a wrong card, a bug, or an idea. The message goes to the site's maintainer with the address of this page and the day.</p>
-			<textarea id="feedback-text" name="message" rows="6" maxlength="1500" required aria-label="Feedback"></textarea>
-			<div class="feedback-actions">
-				<span id="feedback-status" role="status"></span>
-				<button type="submit" class="primary">Send</button>
-			</div>
-		</form>
-	</dialog>
-}

@@ -1,6 +1,6 @@
 // Command keyforge-wordle serves KeyFordle, the daily KeyForge card-guessing game.
 //
-// It serves the React page and the four API routes the page calls. The day's
+// It serves the game page and the four API routes of the upstream page. The day's
 // card and the finished-game totals live in Postgres.
 package main
 
@@ -21,7 +21,6 @@ import (
 
 	"github.com/dmikalova/keyforge-wordle/internal/cards"
 	"github.com/dmikalova/keyforge-wordle/internal/config"
-	"github.com/dmikalova/keyforge-wordle/internal/feedback"
 	"github.com/dmikalova/keyforge-wordle/internal/server"
 	"github.com/dmikalova/keyforge-wordle/internal/store"
 )
@@ -80,7 +79,7 @@ func run() error {
 			Logger: log,
 			// The feedback form posts to DISCORD_WEBHOOK. Without it, as in
 			// local work, the form is off.
-			Feedback: feedback.New(cfg.DiscordWebhook, log),
+			Feedback: server.Feedback(cfg.DiscordWebhook, log, nil),
 		}).Handler(),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}

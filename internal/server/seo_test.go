@@ -84,13 +84,13 @@ func TestCanonical(t *testing.T) {
 	cases := []struct{ path, want string }{
 		{"/", "https://keyfordle.keyforge.cards/"},
 		{"/?utm_source=x&fbclid=y", "https://keyfordle.keyforge.cards/"},
-		{"/?date=2026-11-20", "https://keyfordle.keyforge.cards/?date=2026-11-20"},
+		{"/d/2026-11-20", "https://keyfordle.keyforge.cards/d/2026-11-20"},
 		{
-			"/?utm_source=x&date=2026-11-20&theme=dark",
-			"https://keyfordle.keyforge.cards/?date=2026-11-20",
+			"/d/2026-11-20?utm_source=x&theme=dark",
+			"https://keyfordle.keyforge.cards/d/2026-11-20",
 		},
-		// A date link to today stays on its own URL.
-		{"/?date=2026-11-25", "https://keyfordle.keyforge.cards/?date=2026-11-25"},
+		// A day link to today stays on its own URL.
+		{"/d/2026-11-25", "https://keyfordle.keyforge.cards/d/2026-11-25"},
 	}
 
 	for _, c := range cases {

@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dmikalova/mklv-ui/feedback"
+
 	"github.com/dmikalova/keyforge-wordle/internal/cards"
-	"github.com/dmikalova/keyforge-wordle/internal/feedback"
 	"github.com/dmikalova/keyforge-wordle/internal/server"
 	"github.com/dmikalova/keyforge-wordle/internal/store"
 )
@@ -243,7 +244,7 @@ func answerOf(t *testing.T, h http.Handler, st *fakeStore, date string) string {
 
 	path := "/"
 	if date != "2026-11-25" {
-		path = "/?date=" + date
+		path = "/d/" + date
 	}
 
 	if rec := get(h, path, ""); rec.Code != http.StatusOK {
@@ -289,9 +290,36 @@ func TestPage(t *testing.T) {
 		t.Error("the help text does not name local midnight")
 	}
 
-	if !strings.Contains(body, `style="fill: var(--primary-container)"`) ||
-		strings.Contains(body, `<img src="/favicon.svg"`) {
+	if !strings.Contains(body, `<a class="mk-mark" href="https://keyforge.cards"`) ||
+		!strings.Contains(body, `fill="var(--primary-container)"`) {
 		t.Error("the header key does not use the theme colors")
+	}
+
+	// The shared frame: the name, the date controls with Today off, the
+	// rules in the Help dialog, the KFStats credit, and no footer.
+	for _, want := range []string{
+		`<span class="mk-name">KeyFordle</span>`,
+		`<nav class="mk-datenav"`,
+		`<button type="button" class="mk-datenav-today" disabled`,
+		`data-mk-random`,
+		`<dialog id="mk-help"`,
+		"KeyFordle was created by the KFStats contributors (github.com/Valnor280/KFStats), " +
+			"MIT License",
+		`<script src="/static/mklv-ui/js/tz.js?v=`,
+		`src="/static/js/keyfordle.js?v=`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+
+	if strings.Contains(body, "<footer") || strings.Contains(body, `src=""`) {
+		t.Error("the page has a footer or an empty image")
+	}
+
+	// keyfordle.js waits for the page, so it loads with defer.
+	if !regexp.MustCompile(`src="/static/js/keyfordle\.js\?v=[0-9a-f]+" defer`).MatchString(body) {
+		t.Error("keyfordle.js is not deferred")
 	}
 
 	// A second load reads the stored card.
@@ -302,17 +330,27 @@ func TestPage(t *testing.T) {
 		t.Errorf("days = %v", st.days)
 	}
 
-	past := get(h, "/?date=2019-06-01", "")
+	past := get(h, "/d/2019-06-01", "")
 	if past.Code != http.StatusOK || !bytes.Contains(past.Body.Bytes(), []byte("(a past day)")) ||
-		!bytes.Contains(past.Body.Bytes(), []byte(`href="/">Today</a>`)) {
+		!bytes.Contains(past.Body.Bytes(), []byte(`<a class="mk-datenav-today" href="/"`)) ||
+		!bytes.Contains(past.Body.Bytes(), []byte("<title>KeyFordle for Jun 1, 2019 - ")) ||
+		!bytes.Contains(past.Body.Bytes(), []byte("Saturday, June 1, 2019 in KeyFordle")) {
 		t.Errorf("a past day = %d", past.Code)
 	}
 
-	// A bad day, or a day that has not started anywhere, goes to today. At
-	// noon UTC the 26th has started at UTC+14.
+	// A bad day, or a day that has not started anywhere, gets the 404 page.
+	// At noon UTC the 26th has started at UTC+14.
 	for _, date := range []string{"2018-11-14", "2026-11-27", "2019-13-01", "yesterday"} {
+		if rec := get(h, "/d/"+date, ""); rec.Code != http.StatusNotFound ||
+			!bytes.Contains(rec.Body.Bytes(), []byte("Page not found")) {
+			t.Errorf("/d/%s = %d, want the 404 page", date, rec.Code)
+		}
+	}
+
+	// An old day link goes to the home page.
+	for _, date := range []string{"2019-06-01", "yesterday", ""} {
 		rec := get(h, "/?date="+date, "")
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/" {
 			t.Errorf(
 				"?date=%s = %d %s, want a redirect to /",
 				date,
@@ -322,12 +360,15 @@ func TestPage(t *testing.T) {
 		}
 	}
 
-	if rec := get(h, "/?date=2026-11-26", ""); rec.Code != http.StatusOK {
-		t.Errorf("?date=2026-11-26 = %d, want 200", rec.Code)
+	if rec := get(h, "/d/2026-11-26", ""); rec.Code != http.StatusOK {
+		t.Errorf("/d/2026-11-26 = %d, want 200", rec.Code)
 	}
 
-	if rec := get(h, "/?date=2018-11-15", ""); rec.Code != http.StatusOK ||
-		!bytes.Contains(rec.Body.Bytes(), []byte(`class="arrow disabled" aria-hidden="true">‹`)) {
+	if rec := get(h, "/d/2018-11-15", ""); rec.Code != http.StatusOK ||
+		!bytes.Contains(
+			rec.Body.Bytes(),
+			[]byte(`<button type="button" class="mk-icon-btn mk-prev" disabled`),
+		) {
 		t.Errorf("the first day = %d, want no previous arrow", rec.Code)
 	}
 }
@@ -344,7 +385,7 @@ func TestPageFailures(t *testing.T) {
 
 	st.fail = errors.New("database down")
 
-	if rec := get(h, "/?date=2020-01-01", ""); rec.Code != http.StatusInternalServerError {
+	if rec := get(h, "/d/2020-01-01", ""); rec.Code != http.StatusInternalServerError {
 		t.Errorf("the store down = %d", rec.Code)
 	}
 }
@@ -572,16 +613,31 @@ func TestPlayerStatsAndRandomDay(t *testing.T) {
 	rec := send(t, h, "/stats", map[string]any{"date": "2026-11-24", "played": played})
 	body := rec.Body.String()
 
-	for _, want := range []string{"Your stats", `<dd>2</dd><dt>Played</dt>`, `<dd>50</dd><dt>Win %</dt>`, "bar mark", "showModal", `"played":[]`} {
+	for _, want := range []string{
+		"Guesses per win", `<dd>2</dd><dt>Played</dt>`, `<dd>50</dd><dt>Win %</dt>`,
+		"bar mark", `mklvUI.open("mystats")`, `"played":[]`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("stats lacks %q: %s", want, body)
 		}
 	}
 
+	// Random goes to a past day that the player has not played.
 	rec = send(t, h, "/random", map[string]any{"date": "2026-11-25", "played": played})
-	if body := rec.Body.String(); !strings.Contains(body, "?date=") ||
-		strings.Contains(body, "2026-11-24") {
+	if body := rec.Body.String(); !strings.Contains(body, "/d/") ||
+		strings.Contains(body, "2026-11-24") || strings.Contains(body, "2026-11-25") {
 		t.Errorf("random day = %s", body)
+	}
+
+	// Without the page script, the Random link goes to a past day.
+	for range 20 {
+		rec = get(h, "/random", "")
+
+		loc := rec.Header().Get("Location")
+		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/d/") ||
+			loc >= "/d/2026-11-25" {
+			t.Fatalf("GET /random = %d %q, want a past day", rec.Code, loc)
+		}
 	}
 }
 
@@ -591,8 +647,8 @@ func TestCalendar(t *testing.T) {
 	rec := get(h, "/calendar?month=2019-06&day=2019-06-01", "")
 	body := rec.Body.String()
 
-	if rec.Code != http.StatusOK || !strings.Contains(body, `id="calendar"`) ||
-		!strings.Contains(body, `href="/?date=2019-06-01"`) ||
+	if rec.Code != http.StatusOK || !strings.Contains(body, `id="mk-calendar"`) ||
+		!strings.Contains(body, `href="/d/2019-06-01"`) ||
 		!slices.Contains(rec.Header().Values("Vary"), "Cookie") {
 		t.Errorf("calendar = %d %s", rec.Code, body)
 	}
@@ -651,7 +707,7 @@ func TestLocalDayKeepsTheCard(t *testing.T) {
 	get(newServerAt(t, ahead, nil, at), "/", "Pacific/Kiritimati")
 
 	byDate := newFakeStore()
-	get(newServerAt(t, byDate, nil, at), "/?date=2026-11-26", "")
+	get(newServerAt(t, byDate, nil, at), "/d/2026-11-26", "")
 
 	if ahead.days["2026-11-26"].CardName != byDate.days["2026-11-26"].CardName {
 		t.Errorf("Kiritimati's today = %q, the 26th by date = %q",
@@ -666,7 +722,7 @@ func TestFutureBoundary(t *testing.T) {
 		now  time.Time
 		code int
 	}{
-		{time.Date(2026, 11, 25, 9, 59, 59, 0, time.UTC), http.StatusSeeOther},
+		{time.Date(2026, 11, 25, 9, 59, 59, 0, time.UTC), http.StatusNotFound},
 		{time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC), http.StatusOK},
 	}
 
@@ -674,7 +730,7 @@ func TestFutureBoundary(t *testing.T) {
 		for _, tz := range []string{"", "Pacific/Pago_Pago", "Pacific/Kiritimati"} {
 			h := newServerAt(t, newFakeStore(), nil, c.now)
 
-			if rec := get(h, "/?date=2026-11-26", tz); rec.Code != c.code {
+			if rec := get(h, "/d/2026-11-26", tz); rec.Code != c.code {
 				t.Errorf("at %s with tz %q: the 26th = %d, want %d", c.now, tz, rec.Code, c.code)
 			}
 		}
@@ -732,7 +788,7 @@ func TestPopularDays(t *testing.T) {
 
 	if page := get(
 		h,
-		"/?date=2020-01-01",
+		"/d/2020-01-01",
 		"",
 	).Body.String(); !strings.Contains(
 		page,
@@ -771,6 +827,13 @@ func TestRoutes(t *testing.T) {
 		{"/api/decks/public/daily_card/", http.StatusNotFound, ""},
 		{"/api/decks/public/keyfordle_stats/", http.StatusNotFound, ""},
 		{"/anything", http.StatusNotFound, ""},
+		{"/static/mklv-ui/js/tz.js", http.StatusOK, ""},
+		{"/static/mklv-ui/js/calendar.js", http.StatusOK, ""},
+		{"/sitemap.xml", http.StatusOK, ""},
+		// A trailing slash goes to the path without it, but not under /api/.
+		{"/d/2019-06-01/", http.StatusMovedPermanently, "/d/2019-06-01"},
+		{"/d/2019-06-01", http.StatusOK, ""},
+		{"/api/decks/public/card_search/?search=bear", http.StatusOK, ""},
 	}
 
 	for _, c := range cases {
@@ -797,10 +860,16 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestFeedback(t *testing.T) {
-	var posts int
+	var (
+		posts int
+		sent  string
+	)
 
-	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	discord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		posts++
+
+		b, _ := io.ReadAll(r.Body)
+		sent = string(b)
 
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -838,21 +907,29 @@ func TestFeedback(t *testing.T) {
 		t.Errorf("POST without a webhook = %d, want 503", rec.Code)
 	}
 
-	if bytes.Contains(get(off, "/", "").Body.Bytes(), []byte("feedback-open")) {
-		t.Error("the page shows the feedback button without a webhook")
+	if bytes.Contains(get(off, "/", "").Body.Bytes(), []byte(`data-mk-open="mk-feedback"`)) {
+		t.Error("the page shows the feedback item without a webhook")
 	}
 
-	on := newServerAt(t, newFakeStore(), feedback.New(discord.URL, nil), noon)
+	on := newServerAt(t, newFakeStore(), server.Feedback(discord.URL, nil, nil), noon)
 
-	if !bytes.Contains(get(on, "/", "").Body.Bytes(), []byte("feedback-open")) {
-		t.Error("the page has no feedback button")
+	page := get(on, "/d/2026-11-24", "").Body.Bytes()
+	if !bytes.Contains(page, []byte(`data-mk-open="mk-feedback"`)) ||
+		!bytes.Contains(page, []byte(`data-date="2026-11-24"`)) {
+		t.Error("the page has no feedback item with the day")
 	}
 
 	if rec := serve(on, post("https://evil.example"), ""); rec.Code != http.StatusForbidden {
 		t.Errorf("cross-origin POST = %d, want 403", rec.Code)
 	}
 
-	if rec := serve(on, post(""), ""); rec.Code != http.StatusNoContent || posts != 1 {
-		t.Errorf("POST = %d with %d posts, want 204 and 1 post", rec.Code, posts)
+	if rec := serve(on, post(""), ""); rec.Code != http.StatusNoContent || posts != 1 ||
+		!strings.Contains(sent, "2026-11-24") {
+		t.Errorf(
+			"POST = %d with %d posts %s, want 204 and 1 post with the day",
+			rec.Code,
+			posts,
+			sent,
+		)
 	}
 }

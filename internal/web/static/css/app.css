@@ -4,9 +4,11 @@
   font-display: swap;
 }
 
-/* The theme (theme.css, from mklv-ui) sets the color roles. This file maps
-   them to the parts of the page. The hint colors are upstream KeyFordle's,
-   the same in every theme. */
+/* The theme of mklv-ui sets the color roles, and ui.css styles the header
+   and the dialogs. This file maps the roles to the parts of the game. The
+   hint colors are upstream KeyFordle's, the same in every theme: green,
+   yellow and red are the rules of the game. White text on them has 4.5:1
+   contrast or more. */
 :root {
   --page: var(--surface-container-low);
   --card: var(--surface-container-high);
@@ -19,14 +21,15 @@
   --close-line: #854d0e;
   --miss: #b91c1c;
   --miss-line: #991b1b;
-  --won: var(--hit);
-  --lost: var(--miss);
+}
+
+:where(#play, .howto, .stats-dialog) * {
+  margin: 0;
+  padding: 0;
 }
 
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 [hidden] {
@@ -38,20 +41,23 @@ html {
 }
 
 body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
   background: var(--page);
   color: var(--on-surface);
   font-family:
     "Noto Color Emoji First", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
     Ubuntu, "Noto Color Emoji", sans-serif;
   line-height: 1.4;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow-x: hidden;
 }
 
-a {
+.mk-name {
+  font-family: "TeutonFett", serif;
+  font-weight: 400;
+}
+
+#play a {
   color: var(--primary);
 }
 
@@ -62,8 +68,9 @@ textarea {
   font: inherit;
 }
 
-button,
-a.button {
+/* The buttons of the game. The rule has the specificity of the element
+   alone, so the classes of the game and of the frame win over it. */
+:where(#play) button {
   cursor: pointer;
   background: var(--card);
   color: var(--on-surface);
@@ -78,14 +85,13 @@ a.button {
   font-weight: 600;
 }
 
-button.primary,
-a.button.primary {
+:where(#play) button.primary {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
 }
 
-button:disabled {
+:where(#play) button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -96,372 +102,18 @@ button:disabled {
   color: var(--primary);
 }
 
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-/* Header */
-/* Header */
-
-.top {
-  width: 100%;
-  max-width: 56rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.6rem 16px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.brand .home {
-  display: grid;
-  place-items: center;
-}
-
-.brand .name {
-  font-family: "TeutonFett", serif;
-  font-size: 1.45rem;
-  color: var(--primary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.actions {
-  display: flex;
-  gap: 0.4rem;
-  flex: none;
-}
-
-.actions button {
-  height: 2.2rem;
-  min-width: 2.2rem;
-  padding: 0 0.7rem;
-}
-
-.actions .mark {
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
-@media (max-width: 420px) {
-  .brand .name {
-    font-size: 1.2rem;
-  }
-
-  .actions .label {
-    display: none;
-  }
-}
-
-/* Day navigation and calendar, as on bingo.keyforge.cards */
+/* The game page */
 
 main {
   width: 100%;
   max-width: 56rem;
+  margin: 0 auto;
   padding: 0 16px 1.5rem;
 }
 
-.new-day {
-  margin: 0.25rem 0 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius);
-  background: var(--primary-container);
-  color: var(--on-primary-container);
-  text-align: center;
-}
-
-.new-day a {
-  color: inherit;
-  font-weight: 700;
-}
-
-.daynav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0.5rem;
-}
-
-.daynav .arrow {
-  display: grid;
-  place-items: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border: 1px solid var(--outline);
-  border-radius: 999px;
-  color: var(--on-surface);
-  font-size: 1.3rem;
-  line-height: 1;
-  text-decoration: none;
-}
-
-.daynav .disabled {
-  opacity: 0.35;
-}
-
-.daypick {
-  position: relative;
-}
-
-.day-button {
-  height: 2.2rem;
-  font-weight: 500;
-}
-
-.calendar-pop {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
-  width: min(20rem, calc(100vw - 32px));
-  background: var(--card);
-  border: 1px solid var(--outline);
-  border-radius: var(--radius);
-  padding: 0.75rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-}
-
-.cal-head {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-bottom: 0.5rem;
-}
-
-.cal-head select {
-  flex: 1;
-  background: var(--surface);
-  color: var(--on-surface);
-  border: 1px solid var(--outline);
-  border-radius: 6px;
-  padding: 0.2rem;
-  font-size: 0.875rem;
-}
-
-.cal-step {
-  background: none;
-  border: none;
-  color: var(--on-surface);
-  font-size: 1.3rem;
-  padding: 0 0.4rem;
-}
-
-.cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 3px;
-  text-align: center;
-}
-
-.cal-label {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.cal-day {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 6px;
-  color: var(--on-surface);
-  text-decoration: none;
-  font-size: 0.85rem;
-}
-
-a.cal-day:hover {
-  background: var(--surface-bright);
-}
-
-.cal-day.disabled {
-  opacity: 0.3;
-}
-
-.cal-day.today {
-  box-shadow: inset 0 0 0 1px var(--primary);
-}
-
-.cal-day.won:not(.selected),
-.swatch.won {
-  background: var(--won);
-  color: #fff;
-}
-
-.cal-day.lost:not(.selected),
-.swatch.lost {
-  background: var(--lost);
-  color: #fff;
-}
-
-.cal-day.playing:not(.selected),
-.swatch.playing {
-  box-shadow: inset 0 0 0 2px var(--close);
-}
-
-.cal-day.selected {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.cal-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.5rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.swatch {
-  display: inline-block;
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 3px;
-  margin-left: 0.3rem;
-}
-
-/* The card zoom, as in the card gallery. It is a dialog. */
-
-dialog.zoom {
-  margin: auto;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: var(--on-surface);
-  max-width: min(960px, calc(100% - 16px));
-  max-height: calc(100% - 16px);
-}
-
-dialog.zoom::backdrop {
-  background: rgb(0 0 0 / 80%);
-}
-
-.zoom-card {
-  position: relative;
-  display: flex;
-  gap: 1.25rem;
-  align-items: flex-start;
-  padding: 1rem;
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.stats-card h2,
-.feedback-card h2 {
-  font-family: "TeutonFett", sans-serif;
-  font-weight: 400;
-  padding-right: 2.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.zoom-close {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border-radius: 50%;
-}
-
-.zoom-card > .zoom-close {
-  top: 0.75rem;
-  right: 0.75rem;
-}
-
-/* Help and feedback */
-
-.stats-card,
-.feedback-card {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.6rem;
-  width: min(520px, calc(100vw - 16px));
-}
-
-.feedback-help {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.feedback-card textarea {
-  width: 100%;
-  resize: vertical;
-  padding: 0.5rem;
-  border: 1px solid var(--outline);
-  border-radius: var(--radius);
-  background: var(--surface-container);
-  color: var(--on-surface);
-}
-
-.feedback-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-#feedback-status {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-/* Footer */
-
-.site {
-  margin-top: auto;
-  padding: 1rem 16px 1.5rem;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.site p {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.site .fine {
-  margin-top: 0.4rem;
-  font-size: 0.75rem;
-}
-
-.theme-picker select {
-  margin-left: 0.25rem;
-  background: var(--card);
-  color: var(--on-surface);
-  border: 1px solid var(--outline);
-  border-radius: 6px;
-  padding: 0.1rem 0.3rem;
-}
-
-.theme-picker:has(select:empty) {
-  display: none;
-}
-
-
-/* Heading and day */
-
 .intro {
   text-align: center;
-  margin: 0.5rem 0 0.75rem;
+  margin: 1rem 0 0.75rem;
 }
 
 .heading {
@@ -482,11 +134,6 @@ dialog.zoom::backdrop {
   margin-bottom: 0.5rem;
 }
 
-.daynav button,
-.daynav a.button {
-  height: 2.2rem;
-}
-
 .popular {
   display: flex;
   flex-wrap: wrap;
@@ -498,7 +145,7 @@ dialog.zoom::backdrop {
   margin-bottom: 1rem;
 }
 
-.chip {
+#play .chip {
   padding: 0.1rem 0.6rem;
   border: 1px solid var(--outline);
   border-radius: 999px;
@@ -506,7 +153,7 @@ dialog.zoom::backdrop {
   text-decoration: none;
 }
 
-.chip.current {
+#play .chip.current {
   border-color: var(--primary);
   color: var(--primary);
 }
@@ -547,11 +194,11 @@ dialog.zoom::backdrop {
 }
 
 .day-stats .won {
-  color: #4ade80;
+  color: var(--primary);
 }
 
 .day-stats .lost {
-  color: #f87171;
+  color: var(--error);
 }
 
 .day-stats .rate {
@@ -566,6 +213,22 @@ dialog.zoom::backdrop {
   .day-stats dl {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* The card zoom, as in the card gallery. It is a dialog. */
+
+dialog.zoom {
+  margin: auto;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--on-surface);
+  max-width: min(960px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+}
+
+dialog.zoom::backdrop {
+  background: color-mix(in srgb, var(--scrim) 80%, transparent);
 }
 
 /* The search */
@@ -638,7 +301,7 @@ dialog.zoom::backdrop {
   border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: var(--card);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  box-shadow: var(--mk-shadow);
 }
 
 .results:empty {
@@ -700,18 +363,18 @@ dialog.zoom::backdrop {
 }
 
 .tag.house {
-  background: #1e3a8a;
-  color: #bfdbfe;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
 }
 
 .tag.type {
-  background: #581c87;
-  color: #e9d5ff;
+  background: var(--tertiary-container);
+  color: var(--on-tertiary-container);
 }
 
 .tag.rarity {
-  background: #713f12;
-  color: #fef08a;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
 }
 
 .numbers {
@@ -763,13 +426,13 @@ dialog.zoom::backdrop {
 }
 
 .result-box.won {
-  background: #14532d;
-  color: #bbf7d0;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
 }
 
 .result-box.lost {
-  background: #7f1d1d;
-  color: #fecaca;
+  background: var(--error-container);
+  color: var(--on-error-container);
 }
 
 .result-title {
@@ -820,7 +483,7 @@ dialog.zoom::backdrop {
   width: 5rem;
   height: 7rem;
   object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 50%));
+  filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--scrim) 50%, transparent));
   transition:
     transform 300ms,
     z-index 0s 300ms;
@@ -906,7 +569,8 @@ dialog.zoom::backdrop {
   padding: 0 0.25rem;
   transform: translateX(-50%);
   border-radius: 4px;
-  background: #0b0610;
+  background: var(--inverse-surface);
+  color: var(--inverse-on-surface);
   font-size: 10px;
   line-height: 1rem;
 }
@@ -1000,19 +664,8 @@ dialog.zoom::backdrop {
 /* How to play */
 
 .howto {
-  margin-top: 2rem;
-  padding: 1rem;
-  border-radius: var(--radius);
-  background: var(--card);
-  font-size: 0.875rem;
+  font-size: 0.9rem;
   color: var(--on-surface-variant);
-  scroll-margin-top: 1rem;
-}
-
-.howto h2 {
-  margin-bottom: 0.5rem;
-  font-size: 1rem;
-  color: var(--on-surface);
 }
 
 .howto p {
@@ -1062,8 +715,8 @@ dialog.zoom::backdrop {
 
 /* Your stats */
 
-.stats-card {
-  width: min(24rem, calc(100vw - 16px));
+.stats-dialog {
+  width: min(26rem, calc(100vw - 24px));
 }
 
 .my-numbers {
@@ -1076,7 +729,7 @@ dialog.zoom::backdrop {
   color: var(--primary);
 }
 
-.stats-card h3 {
+.stats-dialog h3 {
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
 }
@@ -1114,10 +767,11 @@ dialog.zoom::backdrop {
 }
 
 .bar.mark {
-  background: var(--hit);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
-.stats-card .fine {
+.stats-dialog .fine {
   margin-top: 1rem;
   text-align: center;
   font-size: 0.75rem;
@@ -1150,9 +804,5 @@ dialog.card-zoom img {
 
   .row {
     gap: 0.5rem;
-  }
-
-  .daynav button span {
-    font-size: 0.875rem;
   }
 }
