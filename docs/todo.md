@@ -16,8 +16,6 @@ set catalogs of vex.
 
 ## Shared UI
 
-- Make the link preview image with the shared preview generator.
-
 ## After login
 
 - Upload the saved days of the browser to the account after sign-in. Do not

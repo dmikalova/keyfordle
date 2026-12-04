@@ -2,6 +2,7 @@ package web
 
 import (
 	"github.com/a-h/templ"
+	kfui "github.com/dmikalova/keyforge-ui"
 	"github.com/dmikalova/mklv-ui/layout"
 )
 
@@ -11,9 +12,16 @@ const Description = "Guess the KeyForge card of the day! A Wordle-style game for
 // homeTitle is the title of the home page.
 const homeTitle = "KeyFordle - Daily Card Guessing Game"
 
-// ogAlt describes the link preview image.
-const ogAlt = "KeyFordle: guess the KeyForge card of the day, with letter tiles and " +
-	"four KeyForge cards"
+// ogImage is the link preview of every page: the KeyFordle preview of
+// keyforge-ui, at its versioned URL. A day page shows the same image, so the
+// preview gives no card away.
+var ogImage = func() layout.OG {
+	a, _ := kfui.AppByID(kfui.KeyFordle)
+	o := a.OG()
+	o.Title = homeTitle
+
+	return o
+}()
 
 // frame returns the part of the page shell that the game page gives: the
 // title, the canonical path, the link preview, the date navigation and the
@@ -23,14 +31,10 @@ func frame(v PageView) layout.Page {
 		FullTitle:   homeTitle,
 		Description: Description,
 		Path:        v.Path,
-		OG: layout.OG{
-			Title:    homeTitle,
-			Image:    Origin + "/og.jpg",
-			ImageAlt: ogAlt,
-		},
-		Middle:   layout.DateNavBar(v.Nav()),
-		Actions:  []layout.Action{statsAction()},
-		Feedback: templ.Attributes{"data-date": v.ID()},
+		OG:          ogImage,
+		Middle:      layout.DateNavBar(v.Nav()),
+		Actions:     []layout.Action{statsAction()},
+		Feedback:    templ.Attributes{"data-date": v.ID()},
 	}
 
 	// A day page has its own title and description, with the date.

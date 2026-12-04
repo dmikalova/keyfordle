@@ -933,3 +933,30 @@ func TestFeedback(t *testing.T) {
 		)
 	}
 }
+
+// TestLinkPreview checks that a page points at the versioned KeyFordle
+// preview of keyforge-ui, and that the old /og.jpg serves the same image.
+func TestLinkPreview(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	want := `<meta property="og:image" content="https://keyfordle.keyforge.cards/static/kfui/previews/keyfordle.jpg?v=`
+	if !bytes.Contains(page.Body.Bytes(), []byte(want)) {
+		t.Errorf("the page has no %q", want)
+	}
+
+	img := httptest.NewRecorder()
+	h.ServeHTTP(img, httptest.NewRequest(http.MethodGet, "/og.jpg", nil))
+
+	if img.Code != http.StatusOK || img.Header().Get("Content-Type") != "image/jpeg" ||
+		img.Body.Len() < 10_000 {
+		t.Errorf(
+			"/og.jpg: %d %s %d bytes",
+			img.Code,
+			img.Header().Get("Content-Type"),
+			img.Body.Len(),
+		)
+	}
+}
