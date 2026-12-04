@@ -7,7 +7,7 @@ require (
 	github.com/dmikalova/keyforge-data v1.20.4
 	github.com/dmikalova/keyforge-ui v0.2.0
 	github.com/dmikalova/mklv-ui v0.13.1
-	github.com/dmikalova/project-standards v1.39.1
+	github.com/dmikalova/project-standards v1.42.1
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/magefile/mage v1.17.2
 	github.com/starfederation/datastar-go v1.2.2

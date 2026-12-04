@@ -115,7 +115,8 @@
       const at = items.findIndex((b) => b.classList.contains("active"));
       if ((evt.key === "ArrowDown" || evt.key === "ArrowUp") && items.length > 0) {
         evt.preventDefault();
-        const next = evt.key === "ArrowDown" ? Math.min(at + 1, items.length - 1) : Math.max(at - 1, 0);
+        const next =
+          evt.key === "ArrowDown" ? Math.min(at + 1, items.length - 1) : Math.max(at - 1, 0);
         items.forEach((b, i) => b.classList.toggle("active", i === next));
         items[next].scrollIntoView({ block: "nearest" });
       } else if (evt.key === "Enter") {
@@ -156,14 +157,20 @@
   document.addEventListener("mouseover", (e) => {
     const item = e.target.closest?.("#results .result");
     if (item) {
-      item.parentElement.querySelectorAll(".result").forEach((b) => b.classList.toggle("active", b === item));
+      item.parentElement
+        .querySelectorAll(".result")
+        .forEach((b) => b.classList.toggle("active", b === item));
     }
   });
 
   // A card whose image is not uploaded yet shows the placeholder. The check
   // stops a loop if the placeholder fails too.
   const placeholder = (img) => {
-    if (img instanceof HTMLImageElement && img.classList.contains("card-img") && !img.src.endsWith(missing)) {
+    if (
+      img instanceof HTMLImageElement &&
+      img.classList.contains("card-img") &&
+      !img.src.endsWith(missing)
+    ) {
       img.src = missing;
     }
   };
@@ -216,7 +223,13 @@
   // reloads.
   const tz = globalThis.mklvTZ;
   const served = play.dataset.today;
-  if (tz?.changed && location.pathname === "/" && !location.search && served && served !== tz.localDay()) {
+  if (
+    tz?.changed &&
+    location.pathname === "/" &&
+    !location.search &&
+    served &&
+    served !== tz.localDay()
+  ) {
     tz.reloadOnce("keyfordle-tz-reload");
   }
 })();
