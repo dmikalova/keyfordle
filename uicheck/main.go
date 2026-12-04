@@ -401,9 +401,15 @@ func (c *checker) win() {
 	c.shareGrid("reloaded game", 3)
 
 	c.jsClick(".thumb")
-	c.waitFor(`document.getElementById('zoom').open`)
-	c.expect("the card zoom", c.eval(`document.querySelector('#zoom img').src`) != "", "")
-	c.jsClick("#zoom")
+	c.waitFor(`document.querySelector('.mk-peek-dialog[open]') !== null`)
+	c.expect(
+		"the card view of a guess",
+		c.eval(
+			`document.querySelector('.mk-peek-dialog[open] .mk-card-image img')?.src ?? ''`,
+		) != "",
+		"",
+	)
+	c.jsClick(".mk-peek-dialog[open] [data-mk-close]")
 }
 
 // lose plays a past day: six misses, Continue, one more miss, then Show
@@ -452,6 +458,14 @@ func (c *checker) lose() {
 		c.text(".result-box strong"),
 	)
 	c.expect("used", c.text(".tries") == "You used 7 guesses", c.text(".tries"))
+
+	// The answer opens its card view after the game ends.
+	c.jsClick(".answer-card")
+	c.waitFor(`document.querySelector('.mk-peek-dialog[open]') !== null`)
+	title := c.text(".mk-peek-dialog[open] .mk-card-title")
+	c.expect("the card view of the answer", title == answer, title)
+	c.shot("answer-card")
+	c.jsClick(".mk-peek-dialog[open] [data-mk-close]")
 	c.shareGrid("lost game", 7)
 	c.noSideScroll("lost game")
 	c.shot("lost")

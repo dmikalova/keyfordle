@@ -209,22 +209,6 @@ main {
   }
 }
 
-/* The card zoom, as in the card gallery. It is a dialog. */
-
-dialog.zoom {
-  margin: auto;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: var(--on-surface);
-  max-width: min(960px, calc(100% - 16px));
-  max-height: calc(100% - 16px);
-}
-
-dialog.zoom::backdrop {
-  background: color-mix(in srgb, var(--scrim) 80%, transparent);
-}
-
 /* The search */
 
 .search {
@@ -785,17 +769,17 @@ dialog.zoom::backdrop {
   color: var(--muted);
 }
 
-/* A guessed card, full size */
+/* The name of the answer opens its card view. */
 
-dialog.card-zoom {
-  cursor: zoom-out;
-}
-
-dialog.card-zoom img {
-  display: block;
-  max-width: 90vw;
-  max-height: 85vh;
-  object-fit: contain;
+.answer-card {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 @media (max-width: 599px) {

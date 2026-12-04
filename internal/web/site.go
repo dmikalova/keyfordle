@@ -62,10 +62,10 @@ var Site = func() *layout.Site {
 		Shortcuts: []layout.Shortcut{
 			{Keys: "← →", Text: "Go to the previous or the next day"},
 		},
-		Styles: []string{"css/app.css"},
+		Styles: []string{assets.PeekCSS, "css/app.css"},
 		// keyfordle.js sets the status hook of the calendar, so it comes
 		// first.
-		Scripts:  []string{"js/keyfordle.js", assets.Calendar},
+		Scripts:  []string{assets.Peek, "js/keyfordle.js", assets.Calendar},
 		Datastar: true,
 	})
 	if err != nil {

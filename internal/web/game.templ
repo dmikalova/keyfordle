@@ -45,7 +45,6 @@ templ GamePage(v PageView) {
 			</div>
 			<div id="mystats-body" class="mk-dialog-body"></div>
 		</dialog>
-		<dialog id="zoom" class="zoom card-zoom"></dialog>
 	}
 }
 
@@ -152,7 +151,15 @@ templ Game(g GameView) {
 				} else {
 					<p class="result-title">Better luck tomorrow!</p>
 				}
-				<p>The card was: <strong>{ g.Answer }</strong></p>
+				<p data-mk-peek-group>
+					The card was:
+					if g.AnswerCard != nil {
+						<button type="button" class="answer-card" data-mk-peek="#peek-answer" data-mk-peek-open aria-label={ "Card details: " + g.Answer }><strong>{ g.Answer }</strong></button>
+						@g.AnswerCard.Template("peek-answer", PeekSections)
+					} else {
+						<strong>{ g.Answer }</strong>
+					}
+				</p>
 				<p class="tries">{ g.Tries() }</p>
 				<pre class="share-grid" aria-label="Your guesses">{ g.Grid }</pre>
 				<button type="button" class="share" data-share={ g.Share } data-on:click="keyfordle.share(el)">
@@ -161,22 +168,23 @@ templ Game(g GameView) {
 				</button>
 			</div>
 		}
-		<div class="rows">
-			for _, r := range g.Rows {
-				@row(r)
+		<div class="rows" data-mk-peek-group>
+			for i, r := range g.Rows {
+				@row(r, i)
 			}
 		</div>
 	</section>
 }
 
-templ row(r RowView) {
+templ row(r RowView, i int) {
 	<div class={ "row", templ.KV("fresh", r.Fresh), templ.KV("empty", r.Empty) }>
 		if r.Empty {
 			<div class="thumb blank" aria-hidden="true">—</div>
 		} else {
-			<button type="button" class="thumb" data-zoom={ imageOr(r.Image) } data-name={ r.Name } aria-label={ "Enlarge " + r.Name }>
+			<button type="button" class="thumb" data-mk-peek={ "#" + peekID(i) } data-mk-peek-open aria-label={ "Card details: " + r.Name }>
 				<img class="card-img" src={ imageOr(r.Image) } alt={ r.Name } width="80" height="112"/>
 			</button>
+			@r.Card.Template(peekID(i), PeekSections)
 		}
 		<div class="row-body">
 			<div class="guess-name">

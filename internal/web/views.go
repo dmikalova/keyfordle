@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	kfui "github.com/dmikalova/keyforge-ui"
 	"github.com/dmikalova/mklv-ui/layout"
 
 	"github.com/dmikalova/keyforge-wordle/internal/cards"
@@ -161,8 +162,11 @@ type GameView struct {
 	Won          bool
 	// Answer is the day's card, set only once the page shows it.
 	Answer string
-	Count  int
-	Share  string
+	// AnswerCard is the card view of the day's card, set only once the page
+	// shows it.
+	AnswerCard *kfui.Card
+	Count      int
+	Share      string
 	// Grid is the squares of Share, one line per guess. The page shows it
 	// with the result.
 	Grid string
@@ -195,7 +199,9 @@ type RowView struct {
 	Name    string
 	Image   string
 	Letters []LetterView
-	Cells   []CellView
+	// Card is the card view of the guess.
+	Card  kfui.Card
+	Cells []CellView
 }
 
 // LetterView is one letter of a guessed name.
@@ -232,6 +238,8 @@ func NewGameView(st *game.State, target cards.Card, day time.Time, rank int, fre
 
 	if v.Shown {
 		v.Answer = target.Name
+		ac := PeekCard(target)
+		v.AnswerCard = &ac
 		v.Share = st.ShareText(day, rank)
 		v.Grid = st.ShareGrid()
 	}
@@ -256,7 +264,7 @@ func NewGameView(st *game.State, target cards.Card, day time.Time, rank int, fre
 
 func newRow(g game.Guess, fresh bool) RowView {
 	c := g.Card
-	r := RowView{Fresh: fresh, Name: c.Name, Image: c.Image}
+	r := RowView{Fresh: fresh, Name: c.Name, Image: c.Image, Card: PeekCard(c)}
 
 	for i, ch := range []rune(c.Name) {
 		m := game.Absent
@@ -448,3 +456,25 @@ func imageOr(src string) string {
 
 // letterDelay staggers the flip of a new guess's letters.
 func letterDelay(pos int) string { return fmt.Sprintf("animation-delay: %dms", (pos-1)*50) }
+
+// PeekSections are the sections of the card view of a guess and of the
+// answer: the image, the name, the line and the gallery link. The page
+// shows the answer's view only after the game ends.
+const PeekSections = kfui.Compact
+
+// PeekCard is a card for the card view of mklv-ui peek. The gallery finds a
+// card by its title, so the title is the ID.
+func PeekCard(c cards.Card) kfui.Card {
+	return kfui.Card{
+		ID:     c.Name,
+		Title:  c.Name,
+		Image:  imageOr(c.Image),
+		House:  c.House,
+		Type:   c.CardType,
+		Rarity: c.Rarity,
+		Text:   c.CardText,
+	}
+}
+
+// peekID is the element ID of the card view template of guess row i.
+func peekID(i int) string { return "peek-" + strconv.Itoa(i) }

@@ -182,37 +182,9 @@
     }
   }
 
-  // The card zoom shows a guessed card full size. A click anywhere on it
-  // closes it.
-  const zoom = document.getElementById("zoom");
-  const openZoom = (thumb) => {
-    let img = zoom.querySelector("img");
-    if (!img) {
-      img = document.createElement("img");
-      zoom.append(img);
-    }
-    img.src = thumb.querySelector("img")?.currentSrc || thumb.dataset.zoom;
-    img.alt = thumb.dataset.name;
-    zoom.setAttribute("aria-label", thumb.dataset.name);
-    zoom.showModal();
-  };
-
-  document.addEventListener("click", (e) => {
-    if (e.target.closest?.("#zoom")) {
-      zoom.close();
-      return;
-    }
-    const thumb = e.target.closest?.(".thumb[data-zoom]");
-    if (thumb) {
-      openZoom(thumb);
-    }
-  });
-
-  // A dialog of the frame closes the card zoom and the search results.
+  // The card view of a guess is peek.js of mklv-ui. A dialog of the frame
+  // closes the search results.
   document.addEventListener("mklv:open", () => {
-    if (zoom.open) {
-      zoom.close();
-    }
     document.getElementById("results")?.style.setProperty("display", "none");
   });
 
