@@ -4,6 +4,8 @@ import (
 	"github.com/a-h/templ"
 	kfui "github.com/dmikalova/keyforge-ui"
 	"github.com/dmikalova/mklv-ui/layout"
+
+	"github.com/dmikalova/keyforge-wordle/internal/game"
 )
 
 // Description is the description of the home page.
@@ -35,6 +37,12 @@ func frame(v PageView) layout.Page {
 		Middle:      layout.DateNavBar(v.Nav()),
 		Actions:     []layout.Action{statsAction()},
 		Feedback:    templ.Attributes{"data-date": v.ID()},
+	}
+
+	// A first visit has no tz cookie, so the server made today's page for UTC.
+	// tz.js loads the home page again at once if the local day is another day.
+	if v.Home() {
+		p.TZDay = v.Today.Format(game.DateLayout)
 	}
 
 	// A day page has its own title and description, with the date.

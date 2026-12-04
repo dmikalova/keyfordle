@@ -217,19 +217,6 @@
   });
 
   // A first visit has no tz cookie, so the server made today's page for UTC.
-  // A player who moved to another zone has the old zone in the cookie. If
-  // tz.js just wrote the cookie and the local day is another day, the home
-  // page loads again, one time each day. A page of a given day never
-  // reloads.
-  const tz = globalThis.mklvTZ;
-  const served = play.dataset.today;
-  if (
-    tz?.changed &&
-    location.pathname === "/" &&
-    !location.search &&
-    served &&
-    served !== tz.localDay()
-  ) {
-    tz.reloadOnce("keyfordle-tz-reload");
-  }
+  // tz.js loads the home page again in the head if the local day is another
+  // day (data-day, from layout.Page.TZDay).
 })();
