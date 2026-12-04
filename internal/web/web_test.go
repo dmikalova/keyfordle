@@ -90,7 +90,7 @@ func TestGameView(t *testing.T) {
 
 	v = NewGameView(&st, target, day("2026-11-25"), 2, false)
 	if v.Answer != "Card B" || v.Tries() != "Guessed in 2/6 tries" ||
-		!strings.Contains(v.Share, "2nd") {
+		!strings.Contains(v.Share, "2nd") || v.Grid == "" || !strings.Contains(v.Share, v.Grid) {
 		t.Errorf("a win = %+v", v)
 	}
 }

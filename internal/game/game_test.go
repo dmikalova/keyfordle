@@ -267,6 +267,11 @@ func TestShareText(t *testing.T) {
 		t.Errorf("share = %q, want %q", got, want)
 	}
 
+	// The page shows the grid, so it must be the squares that Share copies.
+	if got := won.ShareGrid(); got != "🟩🟩🟩🟩🟩🟩🟩\n🟩🟩🟩🟩🟩🟩🟩" {
+		t.Errorf("grid = %q", got)
+	}
+
 	late := Replay(p, target, []string{"A1", "A2", "A3", "A4", "A5", "A6", "Target"}, true, false)
 	if got := late.ShareText(
 		day,
@@ -281,6 +286,14 @@ func TestShareText(t *testing.T) {
 	lost := Replay(p, target, []string{"A1", "A2", "A3", "A4", "A5", "A6"}, false, true)
 	if got := lost.ShareText(day, 0); !strings.Contains(got, "Failed 😔\n6/6 guesses\n") {
 		t.Errorf("a loss shares %q", got)
+	}
+
+	for _, s := range []State{won, late, lost} {
+		grid := s.ShareGrid()
+		if strings.Count(grid, "\n") != len(s.Guesses)-1 ||
+			!strings.Contains(s.ShareText(day, 0), "\n\n"+grid+"\n\nPlay at:") {
+			t.Errorf("the share text does not hold the grid %q", grid)
+		}
 	}
 }
 

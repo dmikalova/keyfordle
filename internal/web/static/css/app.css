@@ -448,6 +448,17 @@ dialog.zoom::backdrop {
   font-size: 0.875rem;
 }
 
+/* The squares of the share text. Each line is 7 squares, so it fits a
+   phone. */
+.share-grid {
+  margin: 0.75rem auto 0;
+  font-family: inherit;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: 0.05em;
+  white-space: pre;
+}
+
 .share {
   margin-top: 0.9rem;
 }

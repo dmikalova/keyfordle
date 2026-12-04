@@ -154,6 +154,7 @@ templ Game(g GameView) {
 				}
 				<p>The card was: <strong>{ g.Answer }</strong></p>
 				<p class="tries">{ g.Tries() }</p>
+				<pre class="share-grid" aria-label="Your guesses">{ g.Grid }</pre>
 				<button type="button" class="share" data-share={ g.Share } data-on:click="keyfordle.share(el)">
 					@icons.Copy(icons.Class("icon"))
 					<span class="share-label">Share Result</span>

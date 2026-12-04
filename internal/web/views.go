@@ -163,6 +163,9 @@ type GameView struct {
 	Answer string
 	Count  int
 	Share  string
+	// Grid is the squares of Share, one line per guess. The page shows it
+	// with the result.
+	Grid string
 	// Message is a refused guess, such as a repeat.
 	Message string
 }
@@ -230,6 +233,7 @@ func NewGameView(st *game.State, target cards.Card, day time.Time, rank int, fre
 	if v.Shown {
 		v.Answer = target.Name
 		v.Share = st.ShareText(day, rank)
+		v.Grid = st.ShareGrid()
 	}
 
 	for i := range st.Rows() {

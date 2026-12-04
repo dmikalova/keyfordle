@@ -197,21 +197,30 @@ func (s *State) ShareText(date time.Time, rank int) string {
 		b.WriteString("I was the " + Rank(rank) + " to finish!\n")
 	}
 
-	b.WriteString("\n")
+	b.WriteString("\n" + s.ShareGrid() + "\n")
+	b.WriteString("\nPlay at: https://keyfordle.keyforge.cards")
+
+	return b.String()
+}
+
+// ShareGrid is the squares of ShareText: one line of squares per guess, with
+// no newline at the end. The page shows it once the game ends.
+func (s *State) ShareGrid() string {
+	var b strings.Builder
 
 	// House, type, rarity, set, æmber, power, armor: the order of the page.
-	for _, g := range s.Guesses {
+	for i, g := range s.Guesses {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+
 		for _, m := range []string{
 			g.HouseMatch, g.TypeMatch, g.RarityMatch, g.ExpansionMatch,
 			g.AmberMatch, g.PowerMatch, g.ArmorMatch,
 		} {
 			b.WriteString(shareSquare(m))
 		}
-
-		b.WriteString("\n")
 	}
-
-	b.WriteString("\nPlay at: https://keyfordle.keyforge.cards")
 
 	return b.String()
 }
