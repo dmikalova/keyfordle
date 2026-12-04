@@ -19,10 +19,10 @@ github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSs
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dmikalova/keyforge-data v1.20.4 h1:5jzIlL3C0taf5HGisR2yCVYsAYcOkcbbUjibpKSFgfY=
 github.com/dmikalova/keyforge-data v1.20.4/go.mod h1:TME8OeD0HtlEx5CK6IfjDW4dIHcOWc2C0eDxj1QwhNM=
-github.com/dmikalova/keyforge-ui v0.5.1 h1:7qxFylYBkHfhiiR/tcUqZBve/ekcPKfKKsKMNLb2grk=
-github.com/dmikalova/keyforge-ui v0.5.1/go.mod h1:okV2GJvmSvczRCAF03NyhqGVQbFb+99vQk+Y1EgHv7A=
-github.com/dmikalova/mklv-ui v0.18.0 h1:QuYZDIlAz2wz6CoaQf3FFyv0HEURsQn+jRqjG+3+7NY=
-github.com/dmikalova/mklv-ui v0.18.0/go.mod h1:wMog/JO99vCA4h685O7Yq7N/Avjw/DWHdj8TN9jWWJo=
+github.com/dmikalova/keyforge-ui v0.9.0 h1:hU+0gkz9BE0j/W8rjU+WavbIinTjLldTr5rPSzqTbW0=
+github.com/dmikalova/keyforge-ui v0.9.0/go.mod h1:6JHro+OZq/Z8vyBdnpZqkSDtHCPPSN3POHkq+1fRZas=
+github.com/dmikalova/mklv-ui v0.20.0 h1:arhvq9fNt8L9N92/mvzs/gAvbgqDbqslPHBoV0Nk4uE=
+github.com/dmikalova/mklv-ui v0.20.0/go.mod h1:wMog/JO99vCA4h685O7Yq7N/Avjw/DWHdj8TN9jWWJo=
 github.com/dmikalova/project-standards v1.42.1 h1:9l3aCcxljB2VNCC+ByMwxNH86IhJRSIzJki1HhlKBMA=
 github.com/dmikalova/project-standards v1.42.1/go.mod h1:xbTAyQG+X2mA6Nkv32D6lNDy0Fb7QYYfzqyJZPNYa9I=
 github.com/fatih/color v1.19.0 h1:Zp3PiM21/9Ld6FzSKyL5c/BULoe/ONr9KlbYVOfG8+w=
@@ -121,6 +121,8 @@ golang.org/x/crypto v0.19.0/go.mod h1:Iy9bg/ha4yyC70EfRS8jz+B6ybOBKMaSxLj6P6oBDf
 golang.org/x/exp/typeparams v0.0.0-20220428152302-39d4317da171/go.mod h1:AbB0pIl9nAr9wVwH+Z2ZpaocVmF5I4GyWCDIsVjR0bk=
 golang.org/x/exp/typeparams v0.0.0-20230307190834-24139beb5833 h1:jWGQJV4niP+CCmFW9ekjA9Zx8vYORzOUH2/Nl5WPuLQ=
 golang.org/x/exp/typeparams v0.0.0-20230307190834-24139beb5833/go.mod h1:AbB0pIl9nAr9wVwH+Z2ZpaocVmF5I4GyWCDIsVjR0bk=
+golang.org/x/image v0.48.0 h1:1AvuPcuoOTJpA7s4VZ5umrb90T3So0rkB/bSGmxkxik=
+golang.org/x/image v0.48.0/go.mod h1:mmtg64iqJKGqEgy+r13dfybl85tmxUd2lMnmaiSdWYY=
 golang.org/x/mod v0.3.0/go.mod h1:s0Qsj1ACt9ePp/hMypM3fl4fZqREWJwdYDEqhRiZZUA=
 golang.org/x/mod v0.4.2/go.mod h1:s0Qsj1ACt9ePp/hMypM3fl4fZqREWJwdYDEqhRiZZUA=
 golang.org/x/mod v0.6.0-dev.0.20220419223038-86c51ed26bb4/go.mod h1:jJ57K6gSWd91VN4djpZkiMVwK6gcyfeH4XE8wZrZaV4=

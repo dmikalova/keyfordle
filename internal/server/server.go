@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	kfpreview "github.com/dmikalova/keyforge-ui/preview"
 	"github.com/dmikalova/mklv-ui/feedback"
 	"github.com/dmikalova/mklv-ui/httpx"
 	"github.com/dmikalova/mklv-ui/layout"
@@ -77,6 +78,8 @@ type Server struct {
 	// feedback posts the feedback form to Discord. It is never nil; a handler
 	// without a webhook is the turned-off form.
 	feedback *feedback.Handler
+	// og draws the link preview of each day.
+	og *dayPreviews
 }
 
 // Options configures a Server.
@@ -88,6 +91,9 @@ type Options struct {
 	Now func() time.Time
 	// Feedback posts the feedback form. Nil turns the form off.
 	Feedback *feedback.Handler
+	// PreviewImages loads the images of the day previews. Nil gets them from
+	// the public bucket; tests set it.
+	PreviewImages kfpreview.Images
 }
 
 // New returns a Server.
@@ -107,7 +113,10 @@ func New(o Options) *Server {
 		fb = Feedback("", log, now)
 	}
 
-	return &Server{pool: o.Pool, store: o.Store, log: log, now: now, feedback: fb}
+	return &Server{
+		pool: o.Pool, store: o.Store, log: log, now: now, feedback: fb,
+		og: newDayPreviews(o.PreviewImages),
+	}
 }
 
 // Feedback returns the handler of the feedback form. It posts each message
@@ -151,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+sitemap.PartPattern, pages)
 	mux.Handle("GET /favicon.svg", web.FaviconHandler())
 	mux.Handle("GET /og.jpg", web.OGHandler())
+	mux.HandleFunc("GET /og/d/{file}", s.handleOGDay)
 	mux.Handle("GET /static/", web.StaticHandler())
 	// The React page served its images under /assets/.
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {

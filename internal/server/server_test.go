@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
 	"io"
 	"log/slog"
 	"net/http"
@@ -187,6 +188,9 @@ func newServerAt(t *testing.T, st *fakeStore, fb *feedback.Handler, now time.Tim
 		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:      func() time.Time { return now },
 		Feedback: fb,
+		PreviewImages: func(context.Context, string) (image.Image, error) {
+			return image.NewRGBA(image.Rect(0, 0, 40, 40)), nil
+		},
 	}).Handler()
 }
 
@@ -942,7 +946,8 @@ func TestLinkPreview(t *testing.T) {
 	page := httptest.NewRecorder()
 	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	want := `<meta property="og:image" content="https://keyfordle.keyforge.cards/static/kfui/previews/keyfordle.jpg?v=`
+	// The home page points at the preview of today, a day page at its own.
+	want := `<meta property="og:image" content="https://keyfordle.keyforge.cards/og/d/2026-11-25.jpg">`
 	if !bytes.Contains(page.Body.Bytes(), []byte(want)) {
 		t.Errorf("the page has no %q", want)
 	}
@@ -958,5 +963,38 @@ func TestLinkPreview(t *testing.T) {
 			img.Header().Get("Content-Type"),
 			img.Body.Len(),
 		)
+	}
+}
+
+// TestDayPreview checks the preview of a day: a JPEG with a long cache, and
+// a 404 for a day that has not started or a bad path.
+func TestDayPreview(t *testing.T) {
+	h := newServer(t, newFakeStore())
+
+	for path, code := range map[string]int{
+		"/og/d/2026-11-25.jpg": http.StatusOK,
+		"/og/d/2026-11-20.jpg": http.StatusOK,
+		"/og/d/2027-01-01.jpg": http.StatusNotFound,
+		"/og/d/2026-11-25.png": http.StatusNotFound,
+		"/og/d/nope.jpg":       http.StatusNotFound,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+
+		if w.Code != code {
+			t.Errorf("%s: %d, want %d", path, w.Code, code)
+
+			continue
+		}
+
+		if code == http.StatusOK && (w.Header().Get("Content-Type") != "image/jpeg" ||
+			!strings.Contains(w.Header().Get("Cache-Control"), "immutable")) {
+			t.Errorf(
+				"%s: %s %s",
+				path,
+				w.Header().Get("Content-Type"),
+				w.Header().Get("Cache-Control"),
+			)
+		}
 	}
 }

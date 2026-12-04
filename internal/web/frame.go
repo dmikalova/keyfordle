@@ -14,9 +14,9 @@ const Description = "Guess the KeyForge card of the day! A Wordle-style game for
 // homeTitle is the title of the home page.
 const homeTitle = "KeyFordle - Daily Card Guessing Game"
 
-// ogImage is the link preview of every page: the KeyFordle preview of
-// keyforge-ui, at its versioned URL. A day page shows the same image, so the
-// preview gives no card away.
+// ogImage is the link preview of the site: the KeyFordle preview of
+// keyforge-ui. A page points at the preview of its day (OGDayPath), with the
+// same size and type.
 var ogImage = func() layout.OG {
 	a, _ := kfui.AppByID(kfui.KeyFordle)
 	o := a.OG()
@@ -33,7 +33,7 @@ func frame(v PageView) layout.Page {
 		FullTitle:   homeTitle,
 		Description: Description,
 		Path:        v.Path,
-		OG:          ogImage,
+		OG:          dayOG(v),
 		Middle:      layout.DateNavBar(v.Nav()),
 		Actions:     []layout.Action{statsAction()},
 		Feedback:    templ.Attributes{"data-date": v.ID()},
@@ -68,4 +68,16 @@ func statsAction() layout.Action {
 			"data-on:click": "$played = keyfordle.played(); @post('/stats')",
 		},
 	}
+}
+
+// dayOG is the link preview of the page of a day: its number, its date and
+// a face-down card, so the preview gives no card away.
+func dayOG(v PageView) layout.OG {
+	o := ogImage
+	o.Image = Origin + OGDayPath(v.Day)
+	o.ImageAlt = DayTitle(
+		v.Day,
+	) + ", " + v.Label() + ": a face-down card with clues for house, power and set"
+
+	return o
 }
