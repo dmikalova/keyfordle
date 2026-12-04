@@ -53,7 +53,7 @@ func main() {
 
 	failed := false
 
-	for _, w := range []width{{"wide", 1280, 900, false}, {"narrow", 390, 844, true}} {
+	for _, w := range []width{{"wide", 1280, 900, false}, {"narrow", 390, 844, true}, {"small", 360, 780, true}} {
 		if !run(*base, *out, *db, w) {
 			failed = true
 		}
@@ -215,6 +215,25 @@ func (c *checker) noSideScroll(label string) {
 	a, _ := strconv.Atoi(parts[0])
 	b, _ := strconv.Atoi(parts[len(parts)-1])
 	c.expect(label+": no horizontal scroll", a <= b, got)
+
+	// The body hides what goes past the edge, so check the cells too.
+	cut := c.eval(`[...document.querySelectorAll('.cell, .letter, .share-grid')]
+		.filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > window.innerWidth })
+		.map(e => e.className + ' ' + e.innerText.replace(/\s+/g, ' ')).join('; ')`)
+	c.expect(label+": every cell is on the screen", cut == "", cut)
+}
+
+// shareGrid checks the squares of the finished game: one line per guess,
+// and the same squares as the share text.
+func (c *checker) shareGrid(label string, guesses int) {
+	grid := c.eval(`document.querySelector('.share-grid')?.textContent ?? ''`)
+	share := c.eval(`document.querySelector('.share')?.dataset.share ?? ''`)
+	lines := strings.Split(grid, "\n")
+	c.expect(
+		label+": the share grid",
+		grid != "" && len(lines) == guesses && strings.Contains(share, "\n\n"+grid+"\n\n"),
+		grid,
+	)
 }
 
 // guess types a card name, picks it from the results and submits it. With
@@ -371,6 +390,7 @@ func (c *checker) win() {
 		"",
 	)
 
+	c.shareGrid("won game", 3)
 	c.noSideScroll("won game")
 	c.shot("won")
 
@@ -378,6 +398,7 @@ func (c *checker) win() {
 	c.waitFor(`document.querySelector('.result-box.won') !== null`)
 	c.expect("a reload restores the game", c.count(".row:not(.empty)") == 3,
 		strconv.Itoa(c.count(".row:not(.empty)")))
+	c.shareGrid("reloaded game", 3)
 
 	c.jsClick(".thumb")
 	c.waitFor(`document.getElementById('zoom').open`)
@@ -431,8 +452,13 @@ func (c *checker) lose() {
 		c.text(".result-box strong"),
 	)
 	c.expect("used", c.text(".tries") == "You used 7 guesses", c.text(".tries"))
+	c.shareGrid("lost game", 7)
 	c.noSideScroll("lost game")
 	c.shot("lost")
+
+	c.open("/d/" + lossDay)
+	c.waitFor(`document.querySelector('.result-box.lost') !== null`)
+	c.shareGrid("reloaded past day", 7)
 }
 
 // stats opens Your stats after the two games.

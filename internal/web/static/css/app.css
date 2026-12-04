@@ -46,9 +46,14 @@ body {
   overflow-x: hidden;
   background: var(--page);
   color: var(--on-surface);
+  /* "Noto Color Emoji" has digits, spaces and punctuation. On a system with
+     none of the named text fonts (the Linux of PageSpeed), a place before
+     sans-serif gives it the text, so the digits are wide and move the page
+     when the font loads. After sans-serif it gets only what the text font
+     does not have. */
   font-family:
     "Noto Color Emoji First", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu,
-    "Noto Color Emoji", sans-serif;
+    sans-serif, "Noto Color Emoji";
   line-height: 1.4;
 }
 
@@ -608,16 +613,18 @@ dialog.zoom::backdrop {
   }
 }
 
+/* The 7 cells of a guess. A narrow screen puts them in 2 lines below the
+   card (see the end of this file), so no cell goes past the edge. */
 .cells {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  overflow-x: auto;
-  padding-bottom: 0.25rem;
 }
 
 .cell {
-  flex: 1;
+  flex: 1 1 70px;
   min-width: 70px;
+  overflow-wrap: break-word;
   padding: 0.5rem;
   border: 2px solid var(--line);
   border-radius: var(--radius);
@@ -815,5 +822,41 @@ dialog.card-zoom img {
 
   .row {
     gap: 0.5rem;
+  }
+}
+
+/* Below this width the 7 cells do not fit beside the card. The card and the
+   name share the first line, and the cells fill the width below them in 4
+   columns. */
+@media (max-width: 699px) {
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .row-body {
+    display: contents;
+  }
+
+  .cells {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .cell {
+    min-width: 0;
+    padding: 0.35rem 0.2rem;
+    font-size: 0.7rem;
+  }
+
+  /* A long house such as Unfathomable keeps the line, and the mark goes
+     below it. */
+  .cell-value {
+    flex-wrap: wrap;
+    column-gap: 0.2rem;
   }
 }

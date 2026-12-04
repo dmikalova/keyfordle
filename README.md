@@ -79,7 +79,7 @@ The `internal/store` tests run against that database when
 `KEYFORDLE_TEST_DATABASE_URL` names it, and skip otherwise.
 
 `mage ui:check` plays a won game and a lost game in headless Chrome, at a desk
-width and at 390px, against that database. It needs Chrome:
+width, at 390px and at 360px, against that database. It needs Chrome:
 
 ```sh
 KEYFORDLE_TEST_DATABASE_URL='postgres://...' mage ui:check
